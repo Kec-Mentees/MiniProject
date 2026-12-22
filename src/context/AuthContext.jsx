@@ -1,16 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import {
-  DATA_UPDATED_EVENT,
-  generateId,
-  getSessionUser,
-  getUsers,
-  isStorageCorrupted,
-  resetDemoData,
-  saveUsers,
-  seedDatabaseIfEmpty,
-  setSessionUser,
-} from '../utils/storage';
-import { trimText } from '../utils/validators';
+import { api, getAccessToken, setAccessToken } from '../utils/api';
 import { ROLES } from '../data/constants';
 
 const AuthContext = createContext(null);
@@ -32,119 +21,69 @@ export function getRoleHomePath(role) {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [storageError, setStorageError] = useState(false);
   const [ready, setReady] = useState(false);
 
-  const syncFromStorage = useCallback(() => {
+  const hydrateSession = useCallback(async () => {
+    const token = getAccessToken();
+    if (!token) {
+      setUser(null);
+      setReady(true);
+      return;
+    }
     try {
-      seedDatabaseIfEmpty();
-      if (isStorageCorrupted()) {
-        setStorageError(true);
-        setUser(null);
-      } else {
-        setStorageError(false);
-        setUser(getSessionUser());
-      }
+      const profile = await api.me();
+      setUser(profile);
     } catch {
-      setStorageError(true);
+      setAccessToken('');
+      setUser(null);
     } finally {
       setReady(true);
     }
   }, []);
 
   useEffect(() => {
-    syncFromStorage();
-    const onStorage = () => syncFromStorage();
-    const onDataUpdated = () => {
-      if (!isStorageCorrupted()) {
-        setStorageError(false);
-        setUser(getSessionUser());
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    window.addEventListener(DATA_UPDATED_EVENT, onDataUpdated);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      window.removeEventListener(DATA_UPDATED_EVENT, onDataUpdated);
-    };
-  }, [syncFromStorage]);
+    hydrateSession();
+  }, [hydrateSession]);
 
-  const login = useCallback((email, password, role) => {
-    const cleanEmail = trimText(email).toLowerCase();
-    const users = getUsers();
-    const emailUser = users.find((u) => u.email.toLowerCase() === cleanEmail);
-    if (emailUser?.removed) {
-      return { ok: false, error: 'This account has been removed by the admin' };
+  const login = useCallback(async (email, password, role) => {
+    try {
+      const res = await api.login(email, password, role);
+      setAccessToken(res.accessToken);
+      setUser(res.user);
+      return { ok: true, user: res.user };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Invalid credentials' };
     }
-    const matched = users.find(
-      (u) =>
-        u.email.toLowerCase() === cleanEmail &&
-        u.password === password &&
-        u.role === role
-    );
-    if (!matched) {
-      return { ok: false, error: 'Invalid credentials' };
-    }
-    if (matched.removed) {
-      return { ok: false, error: 'This account has been removed by the admin' };
-    }
-    setSessionUser(matched);
-    setUser(matched);
-    return { ok: true, user: matched };
   }, []);
 
-  const signup = useCallback((formData) => {
+  const signup = useCallback(async (formData) => {
     if (formData.role === ROLES.ADMIN) {
       return { ok: false, error: 'Admin signup is not allowed' };
     }
-    const cleanEmail = trimText(formData.email).toLowerCase();
-    const cleanPhone = trimText(formData.phone);
-    const cleanName = trimText(formData.name);
-
-    const users = getUsers();
-    if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-      return { ok: false, error: 'An account with this email already exists' };
+    try {
+      const payload = {
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+        role: formData.role,
+        password: formData.password,
+        department: formData.role === ROLES.STUDENT ? formData.department : undefined,
+        companyName: formData.role === ROLES.INDUSTRY ? formData.companyName : undefined,
+        industryFields:
+          formData.role === ROLES.INDUSTRY ? formData.industryFields || [] : undefined,
+      };
+      const res = await api.signup(payload);
+      setAccessToken(res.accessToken);
+      setUser(res.user);
+      return { ok: true, user: res.user };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Could not create account' };
     }
-    if (users.some((u) => u.phone === cleanPhone)) {
-      return { ok: false, error: 'This phone number is already registered' };
-    }
-
-    const newUser = {
-      id: generateId('usr'),
-      name: cleanName,
-      email: cleanEmail,
-      password: formData.password,
-      phone: cleanPhone,
-      role: formData.role,
-      createdAt: new Date().toISOString(),
-    };
-
-    if (formData.role === ROLES.STUDENT) {
-      newUser.department = formData.department;
-    } else if (formData.role === ROLES.INDUSTRY) {
-      newUser.companyName = trimText(formData.companyName);
-      newUser.industryFields = formData.industryFields || [];
-    }
-
-    saveUsers([...users, newUser]);
-    setSessionUser(newUser);
-    setUser(newUser);
-    return { ok: true, user: newUser };
   }, []);
 
   const logout = useCallback(() => {
-    setSessionUser(null);
+    setAccessToken('');
     setUser(null);
-  }, []);
-
-  const handleResetDemo = useCallback(() => {
-    const res = resetDemoData();
-    if (res.ok) {
-      setSessionUser(null);
-      setUser(null);
-      setStorageError(false);
-    }
-    return res;
   }, []);
 
   return (
@@ -152,11 +91,10 @@ export function AuthProvider({ children }) {
       value={{
         user,
         ready,
-        storageError,
         login,
         signup,
         logout,
-        handleResetDemo,
+        refreshUser: hydrateSession,
         getRoleHomePath,
       }}
     >

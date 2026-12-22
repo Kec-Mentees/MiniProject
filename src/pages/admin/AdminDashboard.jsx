@@ -12,21 +12,14 @@ import {
   FiFolder,
   FiMessageSquare,
 } from 'react-icons/fi';
-import { PROBLEM_STATUS, ROLES, WORK_STATUS } from '../../data/constants';
-import {
-  DATA_UPDATED_EVENT,
-  getDisplayUserName,
-  getProblems,
-  getProjects,
-  getSuggestions,
-  getUsers,
-  getWorks,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import { formatDate } from '../../utils/validators';
 import AdminLayout from './AdminLayout';
 import StatusBadge from '../../components/StatusBadge';
+import { useToast } from '../../components/Toast';
 
 export default function AdminDashboard() {
+  const { showToast } = useToast();
   const [stats, setStats] = useState({
     pendingProblems: 0,
     approvedProblems: 0,
@@ -40,45 +33,26 @@ export default function AdminDashboard() {
     suggestions: 0,
   });
   const [recentPending, setRecentPending] = useState([]);
-  const [usersMap, setUsersMap] = useState({});
-
-  const loadData = () => {
-    const problems = getProblems();
-    const users = getUsers();
-    const works = getWorks();
-    const projects = getProjects();
-    const suggestions = getSuggestions();
-
-    const map = {};
-    for (const u of users) map[u.id] = u;
-    setUsersMap(map);
-
-    setStats({
-      pendingProblems: problems.filter((p) => p.status === PROBLEM_STATUS.PENDING).length,
-      approvedProblems: problems.filter((p) => p.status === PROBLEM_STATUS.APPROVED).length,
-      rejectedProblems: problems.filter((p) => p.status === PROBLEM_STATUS.REJECTED).length,
-      citizens: users.filter((u) => u.role === ROLES.CITIZEN && !u.removed).length,
-      students: users.filter((u) => u.role === ROLES.STUDENT && !u.removed).length,
-      industries: users.filter((u) => u.role === ROLES.INDUSTRY && !u.removed).length,
-      studentsWorking: works.filter((w) => w.status === WORK_STATUS.IN_PROGRESS).length,
-      completedWorks: works.filter((w) => w.status === WORK_STATUS.COMPLETED).length,
-      projects: projects.length,
-      suggestions: suggestions.length,
-    });
-
-    setRecentPending(problems.filter((p) => p.status === PROBLEM_STATUS.PENDING));
-  };
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
+    let active = true;
+    (async () => {
+      try {
+        const data = await api.adminDashboard();
+        if (!active) return;
+        if (data?.stats) setStats(data.stats);
+        setRecentPending(data?.pendingProblems || []);
+      } catch (err) {
+        if (active) showToast(err.message || 'Could not load dashboard', 'error');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
+      active = false;
     };
-  }, []);
+  }, [showToast]);
 
   const countCards = [
     { label: 'Pending Problems', value: stats.pendingProblems, icon: FiClock, color: 'text-amber-700 bg-amber-50 border-amber-200' },
@@ -98,7 +72,6 @@ export default function AdminDashboard() {
       title="Admin Dashboard"
       subtitle="Platform counts overview across problems, users, student work, projects, and suggestions."
     >
-      {/* Count Cards (Counts only, no percentages) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4">
         {countCards.map(({ label, value, icon: Icon, color }) => (
           <div
@@ -111,12 +84,13 @@ export default function AdminDashboard() {
                 <Icon className="w-4 h-4" />
               </span>
             </div>
-            <p className="mt-3 text-3xl font-extrabold text-slate-900">{value}</p>
+            <p className="mt-3 text-3xl font-extrabold text-slate-900">
+              {loading ? '—' : value}
+            </p>
           </div>
         ))}
       </div>
 
-      {/* Pending Problems Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -131,7 +105,9 @@ export default function AdminDashboard() {
           </Link>
         </div>
 
-        {recentPending.length === 0 ? (
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-500">Loading pending queue...</div>
+        ) : recentPending.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">
             No pending problems waiting for verification.
           </div>
@@ -152,9 +128,7 @@ export default function AdminDashboard() {
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="py-3 px-4 font-medium text-slate-900">{p.title}</td>
                     <td className="py-3 px-4 text-slate-600">{p.category}</td>
-                    <td className="py-3 px-4 text-slate-600">
-                      {getDisplayUserName(usersMap[p.citizenId], 'Citizen')}
-                    </td>
+                    <td className="py-3 px-4 text-slate-600">{p.citizenName || 'Citizen'}</td>
                     <td className="py-3 px-4 text-slate-500">{formatDate(p.createdAt)}</td>
                     <td className="py-3 px-4">
                       <StatusBadge status={p.status} />

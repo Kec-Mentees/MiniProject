@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   FiArrowLeft,
@@ -23,24 +23,7 @@ import {
   WORK_STATUS,
 } from '../data/constants';
 import { useAuth } from '../context/AuthContext';
-import {
-  DATA_UPDATED_EVENT,
-  generateId,
-  getChats,
-  getCollaborations,
-  getDisplayIndustryName,
-  getIndustryRatingSummary,
-  getIndustryReviews,
-  getProblemById,
-  getProblemCounts,
-  getPublicAuthorName,
-  getSuggestions,
-  getUsers,
-  getWorks,
-  saveChats,
-  saveCollaborations,
-  saveWorks,
-} from '../utils/storage';
+import { api } from '../utils/api';
 import { formatDate } from '../utils/validators';
 import StatusBadge from '../components/StatusBadge';
 import MapPicker from '../components/MapPicker';
@@ -54,63 +37,43 @@ export default function ProblemDetail() {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [problem, setProblem] = useState(null);
-  const [works, setWorks] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [collaborations, setCollaborations] = useState([]);
-  const [chats, setChats] = useState([]);
-  const [reviews, setReviews] = useState([]);
+  const [detail, setDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [confirmInterestOpen, setConfirmInterestOpen] = useState(false);
 
-  const loadData = () => {
-    setProblem(getProblemById(id));
-    setWorks(getWorks());
-    setSuggestions(getSuggestions().filter((s) => s.problemId === id));
-    setUsers(getUsers());
-    setCollaborations(getCollaborations());
-    setChats(getChats());
-    setReviews(getIndustryReviews());
-  };
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await api.getProblemDetail(id);
+      setDetail(data);
+    } catch (err) {
+      setDetail(null);
+      setError(err.message || 'Could not load problem');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
     loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
-    };
-  }, [id]);
+  }, [loadData, user?.id]);
 
-  const counts = useMemo(
-    () => (problem ? getProblemCounts(problem.id, works) : { working: 0, completed: 0 }),
-    [problem, works]
-  );
-
-  const myWork = useMemo(() => {
-    if (!user || user.role !== ROLES.STUDENT || !problem) return null;
-    return works.find((w) => w.problemId === problem.id && w.studentId === user.id) || null;
-  }, [user, problem, works]);
-
-  const relevantIndustries = useMemo(() => {
-    if (!problem) return [];
-    return users.filter(
-      (u) =>
-        u.role === ROLES.INDUSTRY &&
-        !u.removed &&
-        Array.isArray(u.industryFields) &&
-        u.industryFields.includes(problem.category)
+  if (loading) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 py-12 text-center text-sm text-slate-500">
+        Loading problem details...
+      </div>
     );
-  }, [users, problem]);
+  }
 
-  if (!problem) {
+  if (error || !detail?.problem) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-12">
         <EmptyState
-          title="Problem not found"
-          description="This civic problem does not exist or may have been removed."
+          title="Problem unavailable"
+          description={error || 'This civic problem does not exist or may have been removed.'}
           action={
             <Link
               to="/problems"
@@ -124,187 +87,71 @@ export default function ProblemDetail() {
     );
   }
 
-  const canViewNonApproved =
-    user && (user.role === ROLES.ADMIN || user.id === problem.citizenId);
+  const { problem, myWork, suggestions = [], relevantIndustries = [] } = detail;
 
-  if (problem.status !== PROBLEM_STATUS.APPROVED && !canViewNonApproved) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-12">
-        <EmptyState
-          title="This problem is not public"
-          description="Only admin-approved problems are visible to the public."
-          action={
-            <Link
-              to="/problems"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold bg-[#2563EB] text-white"
-            >
-              View Approved Problems
-            </Link>
-          }
-        />
-      </div>
-    );
-  }
-
-  const handleConfirmInterested = () => {
+  const handleConfirmInterested = async () => {
     if (!user || user.role !== ROLES.STUDENT) return;
-    const latestWorks = getWorks();
-    const alreadyExists = latestWorks.some(
-      (w) => w.problemId === problem.id && w.studentId === user.id
-    );
-    if (alreadyExists) {
-      setConfirmInterestOpen(false);
-      return;
-    }
-    const newWork = {
-      id: generateId('wrk'),
-      problemId: problem.id,
-      studentId: user.id,
-      status: WORK_STATUS.IN_PROGRESS,
-      startedAt: new Date().toISOString(),
-    };
     try {
-      saveWorks([...latestWorks, newWork]);
+      await api.expressInterest(problem.id);
       setConfirmInterestOpen(false);
       showToast('You are now working on this problem!', 'success');
+      await loadData();
     } catch (err) {
       showToast(err.message || 'Could not save work status', 'error');
     }
   };
 
-  const handleAcceptIndustry = (industry) => {
+  const handleAcceptIndustry = async (industry) => {
     if (!user || user.role !== ROLES.STUDENT || !myWork) return;
     try {
-      const latestCollabs = getCollaborations();
-      const existingIdx = latestCollabs.findIndex(
-        (c) =>
-          c.problemId === problem.id &&
-          c.studentId === user.id &&
-          c.industryId === industry.id
-      );
-
-      const updatedAt = new Date().toISOString();
-      if (existingIdx >= 0) {
-        latestCollabs[existingIdx] = {
-          ...latestCollabs[existingIdx],
-          choice: COLLAB_CHOICE.ACCEPTED,
-          updatedAt,
-        };
-        saveCollaborations([...latestCollabs]);
-      } else {
-        saveCollaborations([
-          ...latestCollabs,
-          {
-            id: generateId('col'),
-            problemId: problem.id,
-            studentId: user.id,
-            industryId: industry.id,
-            choice: COLLAB_CHOICE.ACCEPTED,
-            updatedAt,
-          },
-        ]);
-      }
-
-      const latestChats = getChats();
-      let chat = latestChats.find(
-        (c) =>
-          c.problemId === problem.id &&
-          c.studentId === user.id &&
-          c.industryId === industry.id
-      );
-
-      if (!chat) {
-        chat = {
-          id: generateId('chat'),
-          problemId: problem.id,
-          studentId: user.id,
-          industryId: industry.id,
-          messages: [],
-        };
-        saveChats([...latestChats, chat]);
-      }
-
+      const res = await api.chooseIndustry({
+        problemId: problem.id,
+        industryId: industry.id,
+        choice: COLLAB_CHOICE.ACCEPTED,
+      });
       showToast(`Collaboration started with ${industry.companyName || industry.name}`, 'success');
-      navigate(`/student/chats?chatId=${chat.id}`);
+      if (res?.chatId) {
+        navigate(`/student/chats?chatId=${res.chatId}`);
+      } else {
+        await loadData();
+      }
     } catch (err) {
       showToast(err.message || 'Could not start collaboration', 'error');
     }
   };
 
-  const handleRejectIndustry = (industry) => {
+  const handleRejectIndustry = async (industry) => {
     if (!user || user.role !== ROLES.STUDENT || !myWork) return;
     try {
-      const latestCollabs = getCollaborations();
-      const existingIdx = latestCollabs.findIndex(
-        (c) =>
-          c.problemId === problem.id &&
-          c.studentId === user.id &&
-          c.industryId === industry.id
-      );
-      const updatedAt = new Date().toISOString();
-      if (existingIdx >= 0) {
-        latestCollabs[existingIdx] = {
-          ...latestCollabs[existingIdx],
-          choice: COLLAB_CHOICE.REJECTED,
-          updatedAt,
-        };
-        saveCollaborations([...latestCollabs]);
-      } else {
-        saveCollaborations([
-          ...latestCollabs,
-          {
-            id: generateId('col'),
-            problemId: problem.id,
-            studentId: user.id,
-            industryId: industry.id,
-            choice: COLLAB_CHOICE.REJECTED,
-            updatedAt,
-          },
-        ]);
-      }
+      await api.chooseIndustry({
+        problemId: problem.id,
+        industryId: industry.id,
+        choice: COLLAB_CHOICE.REJECTED,
+      });
       showToast('Industry moved to your rejected list', 'info');
+      await loadData();
     } catch (err) {
       showToast(err.message || 'Could not update preference', 'error');
     }
   };
 
-  const handleUndoRejectIndustry = (industryId) => {
+  const handleUndoRejectIndustry = async (industryId) => {
     if (!user || user.role !== ROLES.STUDENT) return;
     try {
-      const latestCollabs = getCollaborations().filter(
-        (c) =>
-          !(
-            c.problemId === problem.id &&
-            c.studentId === user.id &&
-            c.industryId === industryId &&
-            c.choice === COLLAB_CHOICE.REJECTED
-          )
-      );
-      saveCollaborations(latestCollabs);
+      await api.undoIndustryRejection(problem.id, industryId);
       showToast('Industry restored to relevant list', 'info');
+      await loadData();
     } catch (err) {
       showToast(err.message || 'Could not undo rejection', 'error');
     }
   };
 
-  // Partition relevant industries for student view
-  const activeRelevantIndustries = [];
-  const rejectedIndustries = [];
-  if (user?.role === ROLES.STUDENT) {
-    for (const ind of relevantIndustries) {
-      const collab = collaborations.find(
-        (c) =>
-          c.problemId === problem.id &&
-          c.studentId === user.id &&
-          c.industryId === ind.id
-      );
-      if (collab?.choice === COLLAB_CHOICE.REJECTED) {
-        rejectedIndustries.push(ind);
-      } else {
-        activeRelevantIndustries.push({ industry: ind, collab });
-      }
-    }
-  }
+  const activeRelevantIndustries = relevantIndustries.filter(
+    (ind) => ind.collaborationChoice !== COLLAB_CHOICE.REJECTED
+  );
+  const rejectedIndustries = relevantIndustries.filter(
+    (ind) => ind.collaborationChoice === COLLAB_CHOICE.REJECTED
+  );
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -346,7 +193,6 @@ export default function ProblemDetail() {
               </h1>
             </div>
 
-            {/* Role Action Button */}
             {user?.role === ROLES.STUDENT && problem.status === PROBLEM_STATUS.APPROVED && (
               <div className="shrink-0">
                 {myWork ? (
@@ -392,7 +238,6 @@ export default function ProblemDetail() {
             )}
           </div>
 
-          {/* Metadata strip — NEVER show citizen email/phone to students or industry */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm">
             <div className="flex items-center gap-2 text-slate-700">
               <FiMapPin className="w-4 h-4 text-[#2563EB] shrink-0" />
@@ -419,7 +264,7 @@ export default function ProblemDetail() {
               <FiUser className="w-4 h-4 text-[#2563EB] shrink-0" />
               <div className="min-w-0">
                 <p className="text-[11px] text-slate-500">Reported By</p>
-                <p className="font-semibold truncate">{getPublicAuthorName(problem.citizenId)}</p>
+                <p className="font-semibold truncate">{problem.citizenName || 'Community Member'}</p>
               </div>
             </div>
           </div>
@@ -430,19 +275,17 @@ export default function ProblemDetail() {
             </div>
           )}
 
-          {/* Counts */}
           <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-blue-50 text-[#2563EB] border border-blue-200">
               <FiUsers className="w-4 h-4" />
-              {counts.working} {counts.working === 1 ? 'student' : 'students'} working
+              {problem.workingCount} {problem.workingCount === 1 ? 'student' : 'students'} working
             </span>
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-green-50 text-[#16A34A] border border-green-200">
               <FiCheckCircle className="w-4 h-4" />
-              {counts.completed} completed
+              {problem.completedCount} completed
             </span>
           </div>
 
-          {/* Description */}
           <div>
             <h2 className="text-lg font-bold text-slate-900 mb-2">Problem Description</h2>
             <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-line">
@@ -450,7 +293,6 @@ export default function ProblemDetail() {
             </p>
           </div>
 
-          {/* Map */}
           <div>
             <h2 className="text-lg font-bold text-slate-900 mb-2">Pinned Location</h2>
             <MapPicker value={problem.location} readOnly heightClass="h-72" />
@@ -481,19 +323,9 @@ export default function ProblemDetail() {
             <>
               {activeRelevantIndustries.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {activeRelevantIndustries.map(({ industry, collab }) => {
-                    const industrySuggestion = suggestions.find(
-                      (s) => s.industryId === industry.id
-                    );
-                    const isAccepted = collab?.choice === COLLAB_CHOICE.ACCEPTED;
-                    const existingChat = chats.find(
-                      (c) =>
-                        c.problemId === problem.id &&
-                        c.studentId === user.id &&
-                        c.industryId === industry.id
-                    );
-
-                    const ratingSummary = getIndustryRatingSummary(industry.id, reviews);
+                  {activeRelevantIndustries.map((industry) => {
+                    const isAccepted = industry.collaborationChoice === COLLAB_CHOICE.ACCEPTED;
+                    const ratingSummary = industry.rating || { average: 0, count: 0 };
 
                     return (
                       <div
@@ -505,7 +337,7 @@ export default function ProblemDetail() {
                             <div>
                               <h3 className="text-base font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                                 <FiBriefcase className="w-4 h-4 text-[#2563EB]" />
-                                <span>{getDisplayIndustryName(industry)}</span>
+                                <span>{industry.companyName || industry.name}</span>
                                 <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 ml-1">
                                   <FiStar
                                     className={`w-3.5 h-3.5 ${
@@ -541,12 +373,12 @@ export default function ProblemDetail() {
                             ))}
                           </div>
 
-                          {industrySuggestion ? (
+                          {industry.suggestionText ? (
                             <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 leading-relaxed">
                               <span className="font-semibold text-slate-900 block mb-1">
                                 Industry Suggestion:
                               </span>
-                              {industrySuggestion.text}
+                              {industry.suggestionText}
                             </div>
                           ) : (
                             <p className="text-xs text-slate-500 italic">
@@ -556,9 +388,9 @@ export default function ProblemDetail() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
-                          {isAccepted && existingChat ? (
+                          {isAccepted && industry.chatId ? (
                             <Link
-                              to={`/student/chats?chatId=${existingChat.id}`}
+                              to={`/student/chats?chatId=${industry.chatId}`}
                               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#2563EB] text-white hover:bg-blue-700"
                             >
                               <FiMessageCircle className="w-3.5 h-3.5" />
@@ -597,7 +429,6 @@ export default function ProblemDetail() {
                 </p>
               )}
 
-              {/* Rejected Industries list (student & problem specific, with Undo) */}
               {rejectedIndustries.length > 0 && (
                 <div className="pt-4 border-t border-slate-200">
                   <h3 className="text-sm font-bold text-slate-700 mb-2.5">
@@ -611,7 +442,7 @@ export default function ProblemDetail() {
                       >
                         <div>
                           <p className="text-sm font-semibold text-slate-800">
-                            {getDisplayIndustryName(ind)}
+                            {ind.companyName || ind.name}
                           </p>
                           <p className="text-xs text-slate-500">
                             {ind.industryFields?.join(', ')}
@@ -635,7 +466,7 @@ export default function ProblemDetail() {
         </section>
       )}
 
-      {/* Industry Suggestions (visible to logged-in users) */}
+      {/* Industry Suggestions */}
       <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
         <h2 className="text-xl font-bold text-slate-900">Industry Suggestions</h2>
         {!user ? (
@@ -655,8 +486,7 @@ export default function ProblemDetail() {
         ) : (
           <div className="space-y-3">
             {suggestions.map((sug) => {
-              const ind = users.find((u) => u.id === sug.industryId);
-              const indRating = ind ? getIndustryRatingSummary(ind.id, reviews) : { average: 0, count: 0 };
+              const indRating = sug.industryRating || { average: 0, count: 0 };
               return (
                 <div
                   key={sug.id}
@@ -666,9 +496,9 @@ export default function ProblemDetail() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
                         <FiBriefcase className="w-4 h-4 text-[#2563EB]" />
-                        {getDisplayIndustryName(ind)}
+                        {sug.companyName || sug.industryName}
                       </span>
-                      {ind && !ind.removed && (
+                      {!sug.industryRemoved && (
                         <span className="inline-flex items-center gap-1 text-xs text-slate-600">
                           <FiStar
                             className={`w-3.5 h-3.5 ${
@@ -682,7 +512,7 @@ export default function ProblemDetail() {
                             : 'No reviews yet'}
                         </span>
                       )}
-                      {ind?.industryFields?.map((f) => (
+                      {sug.industryFields?.map((f) => (
                         <span
                           key={f}
                           className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-[#2563EB] border border-blue-100"

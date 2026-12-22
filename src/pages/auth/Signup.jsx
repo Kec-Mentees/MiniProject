@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff, FiUserPlus } from 'react-icons/fi';
 import { DEPARTMENTS, PROBLEM_CATEGORIES, ROLES } from '../../data/constants';
 import { getRoleHomePath, useAuth } from '../../context/AuthContext';
-import { getUsers } from '../../utils/storage';
 import {
   isValidEmail,
   isValidName,
@@ -53,9 +52,9 @@ export default function Signup() {
   const selectedRole = watch('role');
   const passwordValue = watch('password');
 
-  const onSubmit = (data) => {
+  const onSubmit = async (data) => {
     setServerError('');
-    const result = signup(data);
+    const result = await signup(data);
     if (!result.ok) {
       setServerError(result.error || 'Could not create account');
       return;
@@ -144,9 +143,7 @@ export default function Signup() {
                 validate: (val) => {
                   const clean = trimText(val).toLowerCase();
                   if (!clean) return 'Email is required';
-                  if (!isValidEmail(clean)) return 'Enter a valid email address';
-                  const exists = getUsers().some((u) => u.email.toLowerCase() === clean);
-                  if (exists) return 'This email is already registered';
+                  if (!isValidEmail(clean)) return 'Enter a valid email';
                   return true;
                 },
               })}
@@ -174,8 +171,6 @@ export default function Signup() {
                   if (!isValidPhone(clean)) {
                     return 'Phone must be 10 digits starting with 6, 7, 8, or 9';
                   }
-                  const exists = getUsers().some((u) => u.phone === clean);
-                  if (exists) return 'This phone number is already registered';
                   return true;
                 },
               })}

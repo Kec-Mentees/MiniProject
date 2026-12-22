@@ -9,6 +9,7 @@ import {
 export default function ImageUpload({
   value = '',
   onChange,
+  onMetaChange,
   onBlur,
   onUploadingChange,
 }) {
@@ -30,6 +31,12 @@ export default function ImageUpload({
     try {
       const result = await uploadProblemPhoto(file);
       onChange?.(result.url);
+      onMetaChange?.({
+        publicId: result.publicId,
+        originalName: result.originalName,
+        mimeType: result.mimeType,
+        sizeBytes: result.sizeBytes,
+      });
       onBlur?.();
     } catch (err) {
       setUploadError(err.message || 'Photo upload failed. Please retry.');
@@ -51,8 +58,14 @@ export default function ImageUpload({
     setUploadError('');
     setBusy(true);
     try {
-      const url = await openCloudinaryPhotoWidget();
-      onChange?.(url);
+      const result = await openCloudinaryPhotoWidget();
+      onChange?.(result.url);
+      onMetaChange?.({
+        publicId: result.publicId,
+        originalName: result.originalName,
+        mimeType: result.mimeType,
+        sizeBytes: result.sizeBytes,
+      });
       onBlur?.();
     } catch (err) {
       setUploadError(err.message || 'Upload failed. Please retry.');
@@ -73,6 +86,7 @@ export default function ImageUpload({
     setUploadError('');
     setLastFile(null);
     onChange?.('');
+    onMetaChange?.(null);
     onBlur?.();
   };
 
@@ -91,7 +105,7 @@ export default function ImageUpload({
           <div className="w-8 h-8 border-4 border-blue-200 border-t-[#2563EB] rounded-full animate-spin mb-3" />
           <p className="text-sm font-medium text-slate-700">Uploading photo...</p>
           <p className="text-xs text-slate-500 mt-1">
-            {isCloudinaryConfigured() ? 'Sending to Cloudinary' : 'Optimizing photo preview'}
+            {isCloudinaryConfigured() ? 'Sending to Cloudinary' : 'Optimizing photo upload'}
           </p>
         </div>
       ) : value ? (
@@ -144,11 +158,6 @@ export default function ImageUpload({
               </button>
             )}
           </div>
-          {!isCloudinaryConfigured() && (
-            <p className="text-[11px] text-slate-400 mt-3">
-              Demo mode active: photos are compressed locally for browser preview.
-            </p>
-          )}
         </div>
       )}
 

@@ -1,10 +1,13 @@
+import { api } from './api';
 import { validatePhotoFile, validateProjectFile } from './validators';
 
 /**
- * Cloudinary unsigned upload configuration.
- * Never store an API secret in frontend code.
- * Set VITE_CLOUDINARY_CLOUD_NAME and VITE_CLOUDINARY_UPLOAD_PRESET in .env for live Cloudinary uploads.
- * When not configured, CivicSolve automatically falls back to local demo mode.
+ * Cloudinary upload helper.
+ * Priority:
+ *   1. Direct unsigned frontend upload if VITE_CLOUDINARY_CLOUD_NAME + VITE_CLOUDINARY_UPLOAD_PRESET are set.
+ *      (Never put API secrets in VITE_ variables.)
+ *   2. Backend signed upload proxy (/api/v1/uploads/*) when configured with backend-only Cloudinary secrets.
+ *   3. Local compressed preview fallback for photos when Cloudinary is not configured.
  */
 export const CLOUDINARY_CLOUD_NAME = import.meta.env?.VITE_CLOUDINARY_CLOUD_NAME || '';
 export const CLOUDINARY_UPLOAD_PRESET = import.meta.env?.VITE_CLOUDINARY_UPLOAD_PRESET || '';
@@ -42,13 +45,9 @@ export function loadCloudinaryWidgetScript() {
   return widgetScriptPromise;
 }
 
-/**
- * Opens the Cloudinary upload widget when configured.
- * Resolves with the secure_url string or rejects on error/cancel.
- */
 export async function openCloudinaryPhotoWidget() {
   if (!isCloudinaryConfigured()) {
-    throw new Error('Cloudinary is not configured');
+    throw new Error('Cloudinary unsigned preset is not configured');
   }
   const cloudinary = await loadCloudinaryWidgetScript();
   return new Promise((resolve, reject) => {
@@ -68,7 +67,14 @@ export async function openCloudinaryPhotoWidget() {
           return;
         }
         if (result && result.event === 'success') {
-          resolve(result.info.secure_url);
+          resolve({
+            url: result.info.secure_url,
+            publicId: result.info.public_id || null,
+            originalName: result.info.original_filename || null,
+            mimeType: result.info.format ? `image/${result.info.format}` : null,
+            sizeBytes: result.info.bytes || null,
+            mode: 'cloudinary',
+          });
         }
       }
     );
@@ -76,9 +82,6 @@ export async function openCloudinaryPhotoWidget() {
   });
 }
 
-/**
- * Compresses an image file into a lightweight JPEG base64 data URL for localStorage demo mode.
- */
 export function compressImageToDataUrl(file, maxWidth = 840, quality = 0.72) {
   return new Promise((resolve, reject) => {
     const errorMsg = validatePhotoFile(file);
@@ -116,9 +119,6 @@ export function compressImageToDataUrl(file, maxWidth = 840, quality = 0.72) {
   });
 }
 
-/**
- * Uploads a photo either to Cloudinary unsigned endpoint (if configured) or compressed demo base64.
- */
 export async function uploadProblemPhoto(file) {
   const err = validatePhotoFile(file);
   if (err) throw new Error(err);
@@ -135,19 +135,36 @@ export async function uploadProblemPhoto(file) {
       throw new Error('Cloudinary photo upload failed. Please try again.');
     }
     const data = await res.json();
-    return { url: data.secure_url, mode: 'cloudinary' };
+    return {
+      url: data.secure_url,
+      publicId: data.public_id || null,
+      originalName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      mode: 'cloudinary',
+    };
   }
 
-  // Demo mode fallback: small compressed base64 preview
-  await new Promise((r) => setTimeout(r, 450));
+  try {
+    const cfg = await api.getUploadConfig();
+    if (cfg?.backendUploadEnabled) {
+      return await api.uploadPhotoToBackend(file);
+    }
+  } catch {
+    // Fall back to compressed local preview URL when Cloudinary is not configured
+  }
+
   const dataUrl = await compressImageToDataUrl(file);
-  return { url: dataUrl, mode: 'demo' };
+  return {
+    url: dataUrl,
+    publicId: null,
+    originalName: file.name,
+    mimeType: file.type,
+    sizeBytes: file.size,
+    mode: 'local-preview',
+  };
 }
 
-/**
- * Uploads a project file (PDF/ZIP/PPTX/DOCX) to Cloudinary (if configured) or stores file name in demo mode.
- * Note: PDF/ZIP delivery may need to be enabled in Cloudinary security settings.
- */
 export async function uploadProjectFile(file) {
   const err = validateProjectFile(file);
   if (err) throw new Error(err);
@@ -166,10 +183,37 @@ export async function uploadProjectFile(file) {
       );
     }
     const data = await res.json();
-    return { fileUrl: data.secure_url, mode: 'cloudinary' };
+    return {
+      fileUrl: data.secure_url,
+      publicId: data.public_id || null,
+      originalName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      mode: 'cloudinary',
+    };
   }
 
-  // Demo mode fallback: store the file name only
-  await new Promise((r) => setTimeout(r, 450));
-  return { fileUrl: file.name, mode: 'demo' };
+  try {
+    const cfg = await api.getUploadConfig();
+    if (cfg?.backendUploadEnabled) {
+      const uploaded = await api.uploadProjectFileToBackend(file);
+      return {
+        fileUrl: uploaded.url,
+        publicId: uploaded.publicId,
+        originalName: uploaded.originalName,
+        mimeType: uploaded.mimeType,
+        sizeBytes: uploaded.sizeBytes,
+        mode: 'cloudinary',
+      };
+    }
+  } catch (uploadErr) {
+    throw new Error(
+      uploadErr?.message ||
+        'Cloudinary upload is not configured. Please provide an HTTPS project link instead.'
+    );
+  }
+
+  throw new Error(
+    'File uploads require Cloudinary configuration. Please provide an HTTPS project link (e.g. GitHub or Drive) or configure Cloudinary.'
+  );
 }

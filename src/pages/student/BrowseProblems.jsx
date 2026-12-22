@@ -1,20 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FiSearch, FiFilter, FiCheckCircle } from 'react-icons/fi';
 import {
   DEPARTMENT_CATEGORIES,
   PROBLEM_CATEGORIES,
-  PROBLEM_STATUS,
   WORK_STATUS,
 } from '../../data/constants';
 import { useAuth } from '../../context/AuthContext';
-import {
-  DATA_UPDATED_EVENT,
-  generateId,
-  getProblemCounts,
-  getProblems,
-  getWorks,
-  saveWorks,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import ProblemCard from '../../components/ProblemCard';
 import EmptyState from '../../components/EmptyState';
 import ConfirmDialog from '../../components/ConfirmDialog';
@@ -25,25 +17,30 @@ export default function StudentBrowseProblems() {
   const { showToast } = useToast();
   const [problems, setProblems] = useState([]);
   const [works, setWorks] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [confirmProblem, setConfirmProblem] = useState(null);
 
-  const loadData = () => {
-    setProblems(getProblems().filter((p) => p.status === PROBLEM_STATUS.APPROVED));
-    setWorks(getWorks());
-  };
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [probList, workList] = await Promise.all([
+        api.listApprovedProblems(),
+        api.getMyWorks(),
+      ]);
+      setProblems(probList || []);
+      setWorks(workList || []);
+    } catch (err) {
+      showToast(err.message || 'Could not load problems', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
 
   useEffect(() => {
     loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
-    };
-  }, []);
+  }, [loadData]);
 
   const deptCategories = useMemo(() => {
     return DEPARTMENT_CATEGORIES[user?.department] || [];
@@ -61,7 +58,6 @@ export default function StudentBrowseProblems() {
       );
     });
 
-    // Problems matching the student's department appear first
     return [...filtered].sort((a, b) => {
       const aMatch = deptCategories.includes(a.category) ? 1 : 0;
       const bMatch = deptCategories.includes(b.category) ? 1 : 0;
@@ -70,27 +66,13 @@ export default function StudentBrowseProblems() {
     });
   }, [problems, category, search, deptCategories]);
 
-  const handleConfirmInterested = () => {
+  const handleConfirmInterested = async () => {
     if (!confirmProblem || !user) return;
     try {
-      const latestWorks = getWorks();
-      const exists = latestWorks.some(
-        (w) => w.problemId === confirmProblem.id && w.studentId === user.id
-      );
-      if (!exists) {
-        saveWorks([
-          ...latestWorks,
-          {
-            id: generateId('wrk'),
-            problemId: confirmProblem.id,
-            studentId: user.id,
-            status: WORK_STATUS.IN_PROGRESS,
-            startedAt: new Date().toISOString(),
-          },
-        ]);
-        showToast('Started working on this problem! View it in My Work.', 'success');
-      }
+      await api.expressInterest(confirmProblem.id);
+      showToast('Started working on this problem! View it in My Work.', 'success');
       setConfirmProblem(null);
+      await loadData();
     } catch (err) {
       showToast(err.message || 'Could not start work', 'error');
     }
@@ -108,7 +90,6 @@ export default function StudentBrowseProblems() {
         </p>
       </div>
 
-      {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -139,7 +120,9 @@ export default function StudentBrowseProblems() {
         </div>
       </div>
 
-      {sortedAndFiltered.length === 0 ? (
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading approved problems...</div>
+      ) : sortedAndFiltered.length === 0 ? (
         <EmptyState
           title="No problems yet"
           description="No approved problems match your search or category filter."
@@ -147,18 +130,15 @@ export default function StudentBrowseProblems() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {sortedAndFiltered.map((problem) => {
-            const counts = getProblemCounts(problem.id, works);
-            const myWork = works.find(
-              (w) => w.problemId === problem.id && w.studentId === user?.id
-            );
+            const myWork = works.find((w) => w.problemId === problem.id);
             const isDeptMatch = deptCategories.includes(problem.category);
 
             return (
               <ProblemCard
                 key={problem.id}
                 problem={problem}
-                workingCount={counts.working}
-                completedCount={counts.completed}
+                workingCount={problem.workingCount ?? 0}
+                completedCount={problem.completedCount ?? 0}
                 badgeText={isDeptMatch ? `${user?.department} Match` : null}
                 footerAction={
                   myWork ? (

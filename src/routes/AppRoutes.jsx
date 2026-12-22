@@ -1,11 +1,8 @@
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom';
-import { FiAlertTriangle, FiRotateCcw } from 'react-icons/fi';
 import { ROLES } from '../data/constants';
-import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import Chatbot from '../components/Chatbot';
 import ProtectedRoute from '../components/ProtectedRoute';
-import { useToast } from '../components/Toast';
 
 // Pages
 import Home from '../pages/Home';
@@ -31,43 +28,6 @@ import MySuggestions from '../pages/industry/MySuggestions';
 import IndustryChats from '../pages/industry/Chats';
 
 function AppShell() {
-  const { storageError, handleResetDemo } = useAuth();
-  const { showToast } = useToast();
-
-  const onRecoverStorage = () => {
-    const res = handleResetDemo();
-    if (res.ok) {
-      showToast('Demo data restored successfully!', 'success');
-    } else {
-      showToast(res.error || 'Could not restore demo data', 'error');
-    }
-  };
-
-  if (storageError) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white border border-red-200 rounded-2xl p-6 text-center shadow-lg space-y-4">
-          <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
-            <FiAlertTriangle className="w-6 h-6" />
-          </div>
-          <h1 className="text-xl font-bold text-slate-900">Stored Data Missing or Corrupted</h1>
-          <p className="text-sm text-slate-600">
-            CivicSolve could not read its local browser data. Click below to restore the default
-            demo dataset safely.
-          </p>
-          <button
-            type="button"
-            onClick={onRecoverStorage}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#2563EB] text-white hover:bg-blue-700"
-          >
-            <FiRotateCcw className="w-4 h-4" />
-            Reset demo data
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <Navbar />
@@ -77,7 +37,7 @@ function AppShell() {
       <footer className="border-t border-slate-200 bg-white py-5 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>CivicSolve — Collaborative Civic Problem-Solving Platform</span>
-          <span>Frontend Demo Mode • Data saved in localStorage</span>
+          <span>Spring Boot REST API • PostgreSQL</span>
         </div>
       </footer>
       <Chatbot />

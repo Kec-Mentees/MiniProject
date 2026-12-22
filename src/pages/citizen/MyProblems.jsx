@@ -1,32 +1,31 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiPlusCircle } from 'react-icons/fi';
-import { useAuth } from '../../context/AuthContext';
-import { DATA_UPDATED_EVENT, getProblemCounts, getProblems, getWorks } from '../../utils/storage';
+import { api } from '../../utils/api';
 import ProblemCard from '../../components/ProblemCard';
 import EmptyState from '../../components/EmptyState';
 
 export default function MyProblems() {
-  const { user } = useAuth();
   const [myProblems, setMyProblems] = useState([]);
-  const [works, setWorks] = useState([]);
-
-  const loadData = () => {
-    if (!user) return;
-    setMyProblems(getProblems().filter((p) => p.citizenId === user.id));
-    setWorks(getWorks());
-  };
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
+    let active = true;
+    (async () => {
+      try {
+        const list = await api.listMyProblems();
+        if (active) setMyProblems(list || []);
+      } catch (err) {
+        if (active) setError(err.message || 'Could not load your problems');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
+      active = false;
     };
-  }, [user?.id]);
+  }, []);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -46,7 +45,15 @@ export default function MyProblems() {
         </Link>
       </div>
 
-      {myProblems.length === 0 ? (
+      {error && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading your problems...</div>
+      ) : myProblems.length === 0 ? (
         <EmptyState
           title="No problems reported yet"
           description="Have you spotted a road, drainage, waste, or public facility problem in your neighborhood?"
@@ -61,21 +68,15 @@ export default function MyProblems() {
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {myProblems.map((problem) => {
-            const counts =
-              problem.status === 'Approved'
-                ? getProblemCounts(problem.id, works)
-                : { working: 0, completed: 0 };
-            return (
-              <ProblemCard
-                key={problem.id}
-                problem={problem}
-                showStatus
-                workingCount={counts.working}
-                completedCount={counts.completed}
-              />
-            );
-          })}
+          {myProblems.map((problem) => (
+            <ProblemCard
+              key={problem.id}
+              problem={problem}
+              showStatus
+              workingCount={problem.status === 'Approved' ? problem.workingCount ?? 0 : 0}
+              completedCount={problem.status === 'Approved' ? problem.completedCount ?? 0 : 0}
+            />
+          ))}
         </div>
       )}
     </div>

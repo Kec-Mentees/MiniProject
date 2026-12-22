@@ -1,23 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FiEdit2, FiFlag, FiMessageCircle, FiStar, FiX } from 'react-icons/fi';
-import { COLLAB_CHOICE, REPORT_REASONS, REPORT_STATUS } from '../../data/constants';
+import { REPORT_REASONS, REPORT_STATUS } from '../../data/constants';
 import { useAuth } from '../../context/AuthContext';
-import {
-  DATA_UPDATED_EVENT,
-  generateId,
-  getChats,
-  getCollaborations,
-  getDisplayIndustryName,
-  getIndustryRatingSummary,
-  getIndustryReports,
-  getIndustryReviews,
-  getProblems,
-  getUsers,
-  saveChats,
-  saveIndustryReports,
-  saveIndustryReviews,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import { formatDate, formatTime, trimText } from '../../utils/validators';
 import ChatWindow from '../../components/ChatWindow';
 import EmptyState from '../../components/EmptyState';
@@ -31,11 +17,9 @@ export default function StudentChats() {
   const urlChatId = searchParams.get('chatId');
 
   const [chats, setChats] = useState([]);
-  const [collaborations, setCollaborations] = useState([]);
   const [reports, setReports] = useState([]);
-  const [reviews, setReviews] = useState([]);
-  const [usersMap, setUsersMap] = useState({});
-  const [problemsMap, setProblemsMap] = useState({});
+  const [myReviewsByInd, setMyReviewsByInd] = useState({});
+  const [loading, setLoading] = useState(true);
   const [selectedChatId, setSelectedChatId] = useState(urlChatId || null);
   const [mobileShowChat, setMobileShowChat] = useState(Boolean(urlChatId));
 
@@ -51,88 +35,55 @@ export default function StudentChats() {
   const [isEditingReview, setIsEditingReview] = useState(false);
   const [ratingError, setRatingError] = useState('');
 
-  const loadData = () => {
-    if (!user) return;
-    const myChats = getChats().filter((c) => c.studentId === user.id);
-    setChats(myChats);
-    setCollaborations(getCollaborations());
-    setReports(getIndustryReports());
-    setReviews(getIndustryReviews());
-    const uMap = {};
-    for (const u of getUsers()) uMap[u.id] = u;
-    setUsersMap(uMap);
-    const pMap = {};
-    for (const p of getProblems()) pMap[p.id] = p;
-    setProblemsMap(pMap);
+  const loadData = useCallback(async () => {
+    try {
+      const [chatList, reportList] = await Promise.all([api.listMyChats(), api.getMyReports()]);
+      setChats(chatList || []);
+      setReports(reportList || []);
 
-    if (urlChatId && myChats.some((c) => c.id === urlChatId)) {
-      setSelectedChatId(urlChatId);
-      setMobileShowChat(true);
-    } else if (!selectedChatId && myChats.length > 0) {
-      setSelectedChatId(myChats[0].id);
+      if (urlChatId && (chatList || []).some((c) => c.id === urlChatId)) {
+        setSelectedChatId(urlChatId);
+        setMobileShowChat(true);
+      } else if (!selectedChatId && (chatList || []).length > 0) {
+        setSelectedChatId(chatList[0].id);
+      }
+    } catch (err) {
+      showToast(err.message || 'Could not load chats', 'error');
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [urlChatId, selectedChatId, showToast]);
 
   useEffect(() => {
     loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
-    };
-  }, [user?.id, urlChatId]);
+  }, [loadData]);
 
   const selectedChat = useMemo(
     () => chats.find((c) => c.id === selectedChatId) || null,
     [chats, selectedChatId]
   );
 
-  const selectedIndustry = selectedChat ? usersMap[selectedChat.industryId] : null;
+  // Load current student's review for the selected industry
+  useEffect(() => {
+    if (!selectedChat || !user) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await api.getIndustryReviews(selectedChat.industryId);
+        const mine = (res?.reviews || []).find((r) => r.studentId === user.id) || null;
+        if (active) {
+          setMyReviewsByInd((prev) => ({ ...prev, [selectedChat.industryId]: mine }));
+        }
+      } catch {
+        // ignore review load error
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [selectedChat?.industryId, user?.id]);
 
-  const selectedCollab = useMemo(() => {
-    if (!selectedChat || !user) return null;
-    return (
-      collaborations.find(
-        (c) =>
-          c.problemId === selectedChat.problemId &&
-          c.studentId === user.id &&
-          c.industryId === selectedChat.industryId &&
-          c.choice === COLLAB_CHOICE.ACCEPTED
-      ) || null
-    );
-  }, [collaborations, selectedChat, user]);
-
-  const activeCollabId = selectedCollab?.id || selectedChat?.id || '';
-
-  const collabReports = useMemo(() => {
-    if (!selectedChat || !user) return [];
-    return reports
-      .filter(
-        (r) =>
-          r.studentId === user.id &&
-          (r.collaborationId === activeCollabId ||
-            (r.industryId === selectedChat.industryId && r.problemId === selectedChat.problemId))
-      )
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [reports, selectedChat, user, activeCollabId]);
-
-  const hasPendingReport = collabReports.some((r) => r.status === REPORT_STATUS.PENDING);
-
-  const myReview = useMemo(() => {
-    if (!selectedChat || !user) return null;
-    return (
-      reviews.find(
-        (r) => r.studentId === user.id && r.industryId === selectedChat.industryId
-      ) || null
-    );
-  }, [reviews, selectedChat, user]);
-
-  const selectedIndustryRating = useMemo(() => {
-    if (!selectedChat) return { average: 0, count: 0 };
-    return getIndustryRatingSummary(selectedChat.industryId, reviews);
-  }, [selectedChat, reviews]);
+  const myReview = selectedChat ? myReviewsByInd[selectedChat.industryId] || null : null;
 
   useEffect(() => {
     if (myReview) {
@@ -145,6 +96,17 @@ export default function StudentChats() {
     setIsEditingReview(false);
     setRatingError('');
   }, [selectedChatId, myReview?.id, myReview?.rating, myReview?.reviewText]);
+
+  const collabReports = useMemo(() => {
+    if (!selectedChat) return [];
+    return reports.filter(
+      (r) =>
+        (selectedChat.collaborationId && r.collaborationId === selectedChat.collaborationId) ||
+        (r.industryId === selectedChat.industryId && r.problemId === selectedChat.problemId)
+    );
+  }, [reports, selectedChat]);
+
+  const hasPendingReport = collabReports.some((r) => r.status === REPORT_STATUS.PENDING);
 
   const handleSelectChat = (chatId) => {
     setSelectedChatId(chatId);
@@ -168,50 +130,31 @@ export default function StudentChats() {
     ? 'Details cannot exceed 500 characters'
     : '';
 
-  const handleSubmitReport = (e) => {
+  const handleSubmitReport = async (e) => {
     e.preventDefault();
     setReportTouched({ reason: true, details: true });
-    if (!selectedChat || !user || hasPendingReport) return;
+    if (!selectedChat || hasPendingReport) return;
     if (!reportReason || reportDetailsError) return;
 
     try {
-      const latest = getIndustryReports();
-      const duplicatePending = latest.some(
-        (r) =>
-          r.studentId === user.id &&
-          r.collaborationId === activeCollabId &&
-          r.status === REPORT_STATUS.PENDING
-      );
-      if (duplicatePending) {
-        showToast('You already have a pending report for this collaboration', 'error');
-        setReportModalOpen(false);
-        return;
-      }
-
-      const newReport = {
-        id: generateId('rep'),
-        studentId: user.id,
+      await api.submitReport({
         industryId: selectedChat.industryId,
-        collaborationId: activeCollabId,
         problemId: selectedChat.problemId,
+        collaborationId: selectedChat.collaborationId || undefined,
         reason: reportReason,
         details: trimmedReportDetails,
-        createdAt: new Date().toISOString(),
-        status: REPORT_STATUS.PENDING,
-        adminNote: '',
-        resolvedAt: '',
-      };
-      saveIndustryReports([newReport, ...latest]);
+      });
       setReportModalOpen(false);
       showToast('Report submitted to admin', 'success');
+      await loadData();
     } catch (err) {
       showToast(err.message || 'Could not submit report', 'error');
     }
   };
 
-  const handleSaveRating = (e) => {
+  const handleSaveRating = async (e) => {
     e.preventDefault();
-    if (!selectedChat || !user) return;
+    if (!selectedChat) return;
     if (ratingValue < 1 || ratingValue > 5) {
       setRatingError('Please select a star rating from 1 to 5');
       return;
@@ -223,61 +166,26 @@ export default function StudentChats() {
     }
 
     try {
-      const latest = getIndustryReviews();
-      const now = new Date().toISOString();
-      const existingIdx = latest.findIndex(
-        (r) => r.studentId === user.id && r.industryId === selectedChat.industryId
-      );
-      if (existingIdx >= 0) {
-        latest[existingIdx] = {
-          ...latest[existingIdx],
-          rating: ratingValue,
-          reviewText: cleanReview,
-          updatedAt: now,
-        };
-        saveIndustryReviews([...latest]);
-        showToast('Rating updated successfully', 'success');
-      } else {
-        saveIndustryReviews([
-          {
-            id: generateId('rev'),
-            industryId: selectedChat.industryId,
-            studentId: user.id,
-            rating: ratingValue,
-            reviewText: cleanReview,
-            createdAt: now,
-            updatedAt: now,
-          },
-          ...latest,
-        ]);
-        showToast('Rating submitted successfully', 'success');
-      }
+      const saved = await api.upsertIndustryReview(selectedChat.industryId, {
+        rating: ratingValue,
+        reviewText: cleanReview,
+      });
+      setMyReviewsByInd((prev) => ({ ...prev, [selectedChat.industryId]: saved }));
+      showToast(myReview ? 'Rating updated successfully' : 'Rating submitted successfully', 'success');
       setIsEditingReview(false);
       setRatingError('');
+      await loadData();
     } catch (err) {
       showToast(err.message || 'Could not save rating', 'error');
     }
   };
 
-  const handleSendMessage = (chatId, text) => {
+  const handleSendMessage = async (chatId, text) => {
     try {
-      const allChats = getChats();
-      const updated = allChats.map((c) => {
-        if (c.id !== chatId) return c;
-        return {
-          ...c,
-          messages: [
-            ...c.messages,
-            {
-              id: generateId('msg'),
-              senderId: user.id,
-              text,
-              sentAt: new Date().toISOString(),
-            },
-          ],
-        };
-      });
-      saveChats(updated);
+      const msg = await api.sendMessage(chatId, text);
+      setChats((prev) =>
+        prev.map((c) => (c.id === chatId ? { ...c, messages: [...(c.messages || []), msg] } : c))
+      );
     } catch (err) {
       showToast(err.message || 'Could not send message', 'error');
     }
@@ -292,7 +200,9 @@ export default function StudentChats() {
         </p>
       </div>
 
-      {chats.length === 0 ? (
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading conversations...</div>
+      ) : chats.length === 0 ? (
         <EmptyState
           icon={FiMessageCircle}
           title="No chats yet"
@@ -308,7 +218,6 @@ export default function StudentChats() {
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 h-[72vh] min-h-[480px]">
-          {/* Chat List */}
           <div
             className={`bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col shadow-sm ${
               mobileShowChat ? 'hidden md:flex' : 'flex'
@@ -319,11 +228,9 @@ export default function StudentChats() {
             </div>
             <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
               {chats.map((c) => {
-                const industry = usersMap[c.industryId];
-                const problem = problemsMap[c.problemId];
-                const lastMsg = c.messages[c.messages.length - 1];
+                const lastMsg = (c.messages || [])[(c.messages || []).length - 1];
                 const isActive = c.id === selectedChatId;
-                const indSummary = getIndustryRatingSummary(c.industryId, reviews);
+                const indSummary = c.industryRating || { average: 0, count: 0 };
 
                 return (
                   <button
@@ -336,7 +243,7 @@ export default function StudentChats() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-bold text-slate-900 truncate">
-                        {getDisplayIndustryName(industry, 'Industry')}
+                        {c.industryRemoved ? 'Removed user' : c.industryName}
                       </span>
                       {lastMsg && (
                         <span className="text-[11px] text-slate-400 shrink-0">
@@ -344,7 +251,7 @@ export default function StudentChats() {
                         </span>
                       )}
                     </div>
-                    {!industry?.removed && (
+                    {!c.industryRemoved && (
                       <div className="flex items-center gap-1 text-[11px] text-slate-500 mt-0.5">
                         <FiStar
                           className={`w-3 h-3 ${
@@ -361,7 +268,7 @@ export default function StudentChats() {
                       </div>
                     )}
                     <p className="text-xs font-medium text-[#2563EB] truncate mt-0.5">
-                      {problem?.title || 'Problem'}
+                      {c.problemTitle || 'Problem'}
                     </p>
                     <p className="text-xs text-slate-500 truncate mt-1">
                       {lastMsg ? lastMsg.text : 'No messages yet'}
@@ -372,17 +279,11 @@ export default function StudentChats() {
             </div>
           </div>
 
-          {/* Active Chat */}
           <div
-            className={`md:col-span-2 h-full ${
-              mobileShowChat ? 'block' : 'hidden md:block'
-            }`}
+            className={`md:col-span-2 h-full ${mobileShowChat ? 'block' : 'hidden md:block'}`}
           >
             <ChatWindow
               chat={selectedChat}
-              problem={selectedChat ? problemsMap[selectedChat.problemId] : null}
-              student={user}
-              industry={selectedChat ? usersMap[selectedChat.industryId] : null}
               currentUser={user}
               onSendMessage={handleSendMessage}
               onBack={() => setMobileShowChat(false)}
@@ -391,28 +292,27 @@ export default function StudentChats() {
         </div>
       )}
 
-      {/* Collaboration Rating & Report Panel */}
       {selectedChat && (
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold text-slate-900">
-                  {getDisplayIndustryName(selectedIndustry, 'Industry')}
+                  {selectedChat.industryRemoved ? 'Removed user' : selectedChat.industryName}
                 </h2>
-                {!selectedIndustry?.removed && (
+                {!selectedChat.industryRemoved && (
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
                     <FiStar
                       className={`w-3.5 h-3.5 ${
-                        selectedIndustryRating.count > 0
+                        (selectedChat.industryRating?.count || 0) > 0
                           ? 'fill-amber-400 text-amber-400'
                           : 'text-slate-300'
                       }`}
                     />
-                    {selectedIndustryRating.count > 0
-                      ? `${selectedIndustryRating.average.toFixed(1)} (${selectedIndustryRating.count} ${
-                          selectedIndustryRating.count === 1 ? 'review' : 'reviews'
-                        })`
+                    {(selectedChat.industryRating?.count || 0) > 0
+                      ? `${selectedChat.industryRating.average.toFixed(1)} (${
+                          selectedChat.industryRating.count
+                        } ${selectedChat.industryRating.count === 1 ? 'review' : 'reviews'})`
                       : 'No reviews yet'}
                   </span>
                 )}
@@ -422,7 +322,7 @@ export default function StudentChats() {
               </p>
             </div>
 
-            {!selectedIndustry?.removed && (
+            {!selectedChat.industryRemoved && (
               <button
                 type="button"
                 disabled={hasPendingReport}
@@ -435,7 +335,6 @@ export default function StudentChats() {
             )}
           </div>
 
-          {/* Student's Report Status */}
           {collabReports.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -469,8 +368,7 @@ export default function StudentChats() {
             </div>
           )}
 
-          {/* Rate this Industry */}
-          {!selectedIndustry?.removed && (
+          {!selectedChat.industryRemoved && (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">Rate this Industry</h3>
@@ -597,7 +495,6 @@ export default function StudentChats() {
         </div>
       )}
 
-      {/* Report Industry Modal */}
       {reportModalOpen && selectedChat && (
         <div
           className="fixed inset-0 z-[9990] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
@@ -615,9 +512,7 @@ export default function StudentChats() {
                   <h3 id="report-industry-title" className="text-lg font-semibold text-slate-900">
                     Report Industry
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {getDisplayIndustryName(selectedIndustry, 'Industry')}
-                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">{selectedChat.industryName}</p>
                 </div>
               </div>
               <button
@@ -678,9 +573,7 @@ export default function StudentChats() {
                   <span className="text-xs text-red-600">
                     {reportTouched.details && reportDetailsError ? reportDetailsError : ''}
                   </span>
-                  <span className="text-[11px] text-slate-400">
-                    {reportDetails.length}/500
-                  </span>
+                  <span className="text-[11px] text-slate-400">{reportDetails.length}/500</span>
                 </div>
               </div>
 

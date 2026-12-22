@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { FiCheckCircle, FiSend } from 'react-icons/fi';
-import { PROBLEM_CATEGORIES, PROBLEM_STATUS } from '../../data/constants';
-import { useAuth } from '../../context/AuthContext';
-import { generateId, getProblems, saveProblems } from '../../utils/storage';
+import { PROBLEM_CATEGORIES } from '../../data/constants';
+import { api } from '../../utils/api';
 import {
   countUniqueWords,
   countWords,
@@ -17,10 +16,10 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toast';
 
 export default function SubmitProblem() {
-  const { user } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoMeta, setPhotoMeta] = useState(null);
   const [submittedMsg, setSubmittedMsg] = useState('');
   const [submitError, setSubmitError] = useState('');
   const allowLeaveRef = useRef(false);
@@ -67,25 +66,24 @@ export default function SubmitProblem() {
       hasUnsavedWork && currentLocation.pathname !== nextLocation.pathname
   );
 
-  const onSubmit = (data) => {
+  const onSubmit = async (data) => {
     setSubmitError('');
     try {
-      const newProblem = {
-        id: generateId('prob'),
+      await api.createProblem({
         title: trimText(data.title),
         category: data.category,
         description: trimText(data.description),
         photoUrl: data.photoUrl,
+        photoPublicId: photoMeta?.publicId || undefined,
+        photoOriginalName: photoMeta?.originalName || undefined,
+        photoMimeType: photoMeta?.mimeType || undefined,
+        photoSizeBytes: photoMeta?.sizeBytes || undefined,
         location: data.location,
         areaName: trimText(data.areaName),
         peopleAffected: Number(data.peopleAffected),
-        status: PROBLEM_STATUS.PENDING,
-        citizenId: user.id,
-        createdAt: new Date().toISOString(),
-      };
-      const existing = getProblems();
-      saveProblems([newProblem, ...existing]);
+      });
       allowLeaveRef.current = true;
+      setPhotoMeta(null);
       reset();
       setSubmittedMsg('Your problem has been submitted for verification');
       showToast('Your problem has been submitted for verification', 'success');
@@ -142,7 +140,6 @@ export default function SubmitProblem() {
 
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
-          {/* Title */}
           <div>
             <label htmlFor="prob-title" className="block text-sm font-semibold text-slate-700 mb-1">
               Problem Title <span className="text-red-500">*</span>
@@ -168,7 +165,6 @@ export default function SubmitProblem() {
             )}
           </div>
 
-          {/* Category */}
           <div>
             <label htmlFor="prob-category" className="block text-sm font-semibold text-slate-700 mb-1">
               Category <span className="text-red-500">*</span>
@@ -190,7 +186,6 @@ export default function SubmitProblem() {
             )}
           </div>
 
-          {/* Description */}
           <div>
             <div className="flex items-center justify-between mb-1">
               <label htmlFor="prob-desc" className="block text-sm font-semibold text-slate-700">
@@ -231,7 +226,6 @@ export default function SubmitProblem() {
             )}
           </div>
 
-          {/* Photo */}
           <div>
             <span className="block text-sm font-semibold text-slate-700 mb-1.5">
               Problem Photo <span className="text-red-500">*</span>
@@ -246,6 +240,7 @@ export default function SubmitProblem() {
                 <ImageUpload
                   value={field.value}
                   onChange={(url) => field.onChange(url)}
+                  onMetaChange={setPhotoMeta}
                   onBlur={field.onBlur}
                   onUploadingChange={setPhotoUploading}
                 />
@@ -256,7 +251,6 @@ export default function SubmitProblem() {
             )}
           </div>
 
-          {/* Location Map */}
           <div>
             <span className="block text-sm font-semibold text-slate-700 mb-1.5">
               Pin Location on Map (India) <span className="text-red-500">*</span>
@@ -288,7 +282,6 @@ export default function SubmitProblem() {
             )}
           </div>
 
-          {/* Affected area name & People affected */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="prob-area" className="block text-sm font-semibold text-slate-700 mb-1">

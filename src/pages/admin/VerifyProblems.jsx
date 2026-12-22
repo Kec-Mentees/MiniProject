@@ -1,13 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FiCheck, FiMapPin, FiUsers, FiX } from 'react-icons/fi';
 import { PROBLEM_STATUS, REJECT_REASONS } from '../../data/constants';
-import {
-  DATA_UPDATED_EVENT,
-  getDisplayUserName,
-  getProblems,
-  getUsers,
-  saveProblems,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import { formatDate } from '../../utils/validators';
 import AdminLayout from './AdminLayout';
 import MapPicker from '../../components/MapPicker';
@@ -16,8 +10,8 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import StatusBadge from '../../components/StatusBadge';
 import { useToast } from '../../components/Toast';
 
-function PendingProblemReviewCard({ problem, citizen, onRequestVerify }) {
-  const [decision, setDecision] = useState(''); // 'Approved' | 'Rejected'
+function PendingProblemReviewCard({ problem, onRequestVerify }) {
+  const [decision, setDecision] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [touched, setTouched] = useState({ decision: false, reason: false });
 
@@ -39,7 +33,6 @@ function PendingProblemReviewCard({ problem, citizen, onRequestVerify }) {
   return (
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
       <div className="grid grid-cols-1 lg:grid-cols-2">
-        {/* Left: Photo & Map */}
         <div className="p-5 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 space-y-4">
           <div className="aspect-[16/10] rounded-xl overflow-hidden border border-slate-200 bg-white">
             <img
@@ -54,7 +47,6 @@ function PendingProblemReviewCard({ problem, citizen, onRequestVerify }) {
           </div>
         </div>
 
-        {/* Right: Details & Verification Form */}
         <div className="p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -78,8 +70,8 @@ function PendingProblemReviewCard({ problem, citizen, onRequestVerify }) {
             </div>
 
             <div className="text-xs text-slate-500">
-              Submitted by <strong className="text-slate-800">{getDisplayUserName(citizen, 'Citizen')}</strong>{' '}
-              ({citizen?.removed ? 'Removed user' : citizen?.email || '—'}) on {formatDate(problem.createdAt)}
+              Submitted by <strong className="text-slate-800">{problem.citizenName || 'Citizen'}</strong>{' '}
+              ({problem.citizenEmail || 'Removed user'}) on {formatDate(problem.createdAt)}
             </div>
 
             <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line bg-slate-50 p-3.5 rounded-xl border border-slate-200">
@@ -175,44 +167,33 @@ function PendingProblemReviewCard({ problem, citizen, onRequestVerify }) {
 export default function VerifyProblems() {
   const { showToast } = useToast();
   const [pendingProblems, setPendingProblems] = useState([]);
-  const [usersMap, setUsersMap] = useState({});
+  const [loading, setLoading] = useState(true);
   const [pendingConfirm, setPendingConfirm] = useState(null);
 
-  const loadData = () => {
-    setPendingProblems(getProblems().filter((p) => p.status === PROBLEM_STATUS.PENDING));
-    const map = {};
-    for (const u of getUsers()) map[u.id] = u;
-    setUsersMap(map);
-  };
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const list = await api.adminListProblems({ status: PROBLEM_STATUS.PENDING });
+      setPendingProblems(list || []);
+    } catch (err) {
+      showToast(err.message || 'Could not load pending problems', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
 
   useEffect(() => {
     loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
-    };
-  }, []);
+  }, [loadData]);
 
-  const handleConfirmDecision = () => {
+  const handleConfirmDecision = async () => {
     if (!pendingConfirm) return;
     const { problem, decision, rejectReason } = pendingConfirm;
     try {
-      const all = getProblems();
-      const updated = all.map((p) => {
-        if (p.id !== problem.id) return p;
-        // Decision cannot be changed afterwards
-        if (p.status !== PROBLEM_STATUS.PENDING) return p;
-        return {
-          ...p,
-          status: decision,
-          rejectReason: decision === PROBLEM_STATUS.REJECTED ? rejectReason : undefined,
-          verifiedAt: new Date().toISOString(),
-        };
+      await api.adminVerifyProblem(problem.id, {
+        decision,
+        rejectReason: decision === PROBLEM_STATUS.REJECTED ? rejectReason : undefined,
       });
-      saveProblems(updated);
       setPendingConfirm(null);
       showToast(
         decision === PROBLEM_STATUS.APPROVED
@@ -220,6 +201,7 @@ export default function VerifyProblems() {
           : 'Problem rejected.',
         decision === PROBLEM_STATUS.APPROVED ? 'success' : 'info'
       );
+      await loadData();
     } catch (err) {
       showToast(err.message || 'Could not verify problem', 'error');
     }
@@ -230,7 +212,9 @@ export default function VerifyProblems() {
       title="Verify Problems"
       subtitle="Review pending submissions carefully. Once approved or rejected, the decision cannot be changed."
     >
-      {pendingProblems.length === 0 ? (
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading pending submissions...</div>
+      ) : pendingProblems.length === 0 ? (
         <EmptyState
           title="No pending problems"
           description="All reported civic problems have been verified."
@@ -241,7 +225,6 @@ export default function VerifyProblems() {
             <PendingProblemReviewCard
               key={prob.id}
               problem={prob}
-              citizen={usersMap[prob.citizenId]}
               onRequestVerify={setPendingConfirm}
             />
           ))}

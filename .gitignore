@@ -3,6 +3,7 @@ node_modules/
 
 # Build output
 dist/
+backend/target/
 
 # Local environment files
 .env

@@ -1,18 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiSearch, FiFilter, FiMessageSquare, FiBriefcase, FiStar } from 'react-icons/fi';
-import { PROBLEM_CATEGORIES, PROBLEM_STATUS } from '../../data/constants';
+import { PROBLEM_CATEGORIES } from '../../data/constants';
 import { useAuth } from '../../context/AuthContext';
-import {
-  DATA_UPDATED_EVENT,
-  getDisplayUserName,
-  getIndustryRatingSummary,
-  getIndustryReviews,
-  getProblemCounts,
-  getProblems,
-  getUsers,
-  getWorks,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import { formatDate } from '../../utils/validators';
 import ProblemCard from '../../components/ProblemCard';
 import EmptyState from '../../components/EmptyState';
@@ -20,45 +11,35 @@ import EmptyState from '../../components/EmptyState';
 export default function IndustryBrowseProblems() {
   const { user } = useAuth();
   const [problems, setProblems] = useState([]);
-  const [works, setWorks] = useState([]);
   const [reviews, setReviews] = useState([]);
-  const [usersMap, setUsersMap] = useState({});
+  const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0 });
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
 
-  const loadData = () => {
-    setProblems(getProblems().filter((p) => p.status === PROBLEM_STATUS.APPROVED));
-    setWorks(getWorks());
-    setReviews(getIndustryReviews());
-    const uMap = {};
-    for (const u of getUsers()) uMap[u.id] = u;
-    setUsersMap(uMap);
-  };
-
   useEffect(() => {
-    loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
+    if (!user?.id) return;
+    let active = true;
+    (async () => {
+      try {
+        const [probList, revRes] = await Promise.all([
+          api.listApprovedProblems(),
+          api.getIndustryReviews(user.id),
+        ]);
+        if (!active) return;
+        setProblems(probList || []);
+        setReviews(revRes?.reviews || []);
+        setRatingSummary(revRes?.summary || { average: 0, count: 0 });
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
+      active = false;
     };
-  }, []);
+  }, [user?.id]);
 
   const myFields = useMemo(() => user?.industryFields || [], [user?.industryFields]);
-
-  const myReviews = useMemo(() => {
-    if (!user) return [];
-    return reviews
-      .filter((r) => r.industryId === user.id)
-      .sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt));
-  }, [reviews, user?.id]);
-
-  const ratingSummary = useMemo(() => {
-    if (!user) return { average: 0, count: 0 };
-    return getIndustryRatingSummary(user.id, reviews);
-  }, [reviews, user?.id]);
 
   const sortedAndFiltered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -72,7 +53,6 @@ export default function IndustryBrowseProblems() {
       );
     });
 
-    // Problems matching industry's fields appear first
     return [...filtered].sort((a, b) => {
       const aMatch = myFields.includes(a.category) ? 1 : 0;
       const bMatch = myFields.includes(b.category) ? 1 : 0;
@@ -83,7 +63,6 @@ export default function IndustryBrowseProblems() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      {/* Company Header */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
@@ -110,7 +89,6 @@ export default function IndustryBrowseProblems() {
         </Link>
       </div>
 
-      {/* Ratings & Reviews */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -134,42 +112,39 @@ export default function IndustryBrowseProblems() {
           )}
         </div>
 
-        {myReviews.length > 0 && (
+        {reviews.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-            {myReviews.map((rev) => {
-              const student = usersMap[rev.studentId];
-              return (
-                <div
-                  key={rev.id}
-                  className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-900">
-                      {getDisplayUserName(student, 'Student')}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      {formatDate(rev.updatedAt || rev.createdAt)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <FiStar
-                        key={star}
-                        className={`w-3.5 h-3.5 ${
-                          star <= rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
-                        }`}
-                      />
-                    ))}
-                    <span className="ml-1 text-xs font-semibold text-slate-700">
-                      {rev.rating}/5
-                    </span>
-                  </div>
-                  {rev.reviewText && (
-                    <p className="text-xs text-slate-700 leading-relaxed">{rev.reviewText}</p>
-                  )}
+            {reviews.map((rev) => (
+              <div
+                key={rev.id}
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-slate-900">
+                    {rev.studentRemoved ? 'Removed user' : rev.studentName}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    {formatDate(rev.updatedAt || rev.createdAt)}
+                  </span>
                 </div>
-              );
-            })}
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <FiStar
+                      key={star}
+                      className={`w-3.5 h-3.5 ${
+                        star <= rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
+                      }`}
+                    />
+                  ))}
+                  <span className="ml-1 text-xs font-semibold text-slate-700">
+                    {rev.rating}/5
+                  </span>
+                </div>
+                {rev.reviewText && (
+                  <p className="text-xs text-slate-700 leading-relaxed">{rev.reviewText}</p>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -184,7 +159,6 @@ export default function IndustryBrowseProblems() {
         </p>
       </div>
 
-      {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -215,7 +189,9 @@ export default function IndustryBrowseProblems() {
         </div>
       </div>
 
-      {sortedAndFiltered.length === 0 ? (
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading approved problems...</div>
+      ) : sortedAndFiltered.length === 0 ? (
         <EmptyState
           title="No problems yet"
           description="No approved problems match your current search or filter."
@@ -223,15 +199,14 @@ export default function IndustryBrowseProblems() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {sortedAndFiltered.map((problem) => {
-            const counts = getProblemCounts(problem.id, works);
             const isFieldMatch = myFields.includes(problem.category);
 
             return (
               <ProblemCard
                 key={problem.id}
                 problem={problem}
-                workingCount={counts.working}
-                completedCount={counts.completed}
+                workingCount={problem.workingCount ?? 0}
+                completedCount={problem.completedCount ?? 0}
                 badgeText={isFieldMatch ? 'Your field' : null}
                 footerAction={
                   <Link

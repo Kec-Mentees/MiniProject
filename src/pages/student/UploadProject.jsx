@@ -1,73 +1,56 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
 import { FiCheckCircle, FiFileText, FiTrash2, FiUploadCloud } from 'react-icons/fi';
 import { WORK_STATUS } from '../../data/constants';
-import { useAuth } from '../../context/AuthContext';
-import {
-  DATA_UPDATED_EVENT,
-  generateId,
-  getProblems,
-  getProjects,
-  getWorks,
-  saveProjects,
-  saveWorks,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import {
   countWords,
   isValidHttpsUrl,
   trimText,
   validateProjectFile,
 } from '../../utils/validators';
-import { isCloudinaryConfigured, uploadProjectFile } from '../../utils/cloudinary';
+import { uploadProjectFile } from '../../utils/cloudinary';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
 import { useToast } from '../../components/Toast';
 
 export default function UploadProject() {
-  const { user } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const preselectedProblemId = searchParams.get('problemId') || '';
 
-  const [inProgressProblems, setInProgressProblems] = useState([]);
-  const [existingProjects, setExistingProjects] = useState([]);
+  const [inProgressWorks, setInProgressWorks] = useState([]);
+  const [existingProjectsCount, setExistingProjectsCount] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [fileUploading, setFileUploading] = useState(false);
+  const [fileMeta, setFileMeta] = useState(null);
   const [fileError, setFileError] = useState('');
   const [submittedMsg, setSubmittedMsg] = useState('');
   const fileInputRef = useRef(null);
   const allowLeaveRef = useRef(false);
 
-  const loadAvailable = () => {
-    if (!user) return;
-    const works = getWorks().filter(
-      (w) => w.studentId === user.id && w.status === WORK_STATUS.IN_PROGRESS
-    );
-    const projects = getProjects().filter((p) => p.studentId === user.id);
-    setExistingProjects(projects);
-
-    const problems = getProblems();
-    const uploadedProblemIds = new Set(projects.map((p) => p.problemId));
-
-    const eligible = works
-      .filter((w) => !uploadedProblemIds.has(w.problemId))
-      .map((w) => problems.find((p) => p.id === w.problemId))
-      .filter(Boolean);
-
-    setInProgressProblems(eligible);
-  };
+  const loadAvailable = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [works, projects] = await Promise.all([api.getMyWorks(), api.getMyProjects()]);
+      const uploadedProblemIds = new Set((projects || []).map((p) => p.problemId));
+      setExistingProjectsCount((projects || []).length);
+      const eligible = (works || []).filter(
+        (w) => w.status === WORK_STATUS.IN_PROGRESS && !uploadedProblemIds.has(w.problemId)
+      );
+      setInProgressWorks(eligible);
+    } catch (err) {
+      showToast(err.message || 'Could not load eligible problems', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
 
   useEffect(() => {
     loadAvailable();
-    const sync = () => loadAvailable();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
-    return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
-    };
-  }, [user?.id]);
+  }, [loadAvailable]);
 
   const {
     register,
@@ -91,11 +74,11 @@ export default function UploadProject() {
   useEffect(() => {
     if (
       preselectedProblemId &&
-      inProgressProblems.some((p) => p.id === preselectedProblemId)
+      inProgressWorks.some((w) => w.problemId === preselectedProblemId)
     ) {
       setValue('problemId', preselectedProblemId, { shouldValidate: true });
     }
-  }, [preselectedProblemId, inProgressProblems, setValue]);
+  }, [preselectedProblemId, inProgressWorks, setValue]);
 
   const watchedFile = watch('fileUrl');
   const watchedLink = watch('link');
@@ -137,6 +120,12 @@ export default function UploadProject() {
     try {
       const res = await uploadProjectFile(file);
       fieldOnChange(res.fileUrl);
+      setFileMeta({
+        publicId: res.publicId,
+        originalName: res.originalName,
+        mimeType: res.mimeType,
+        sizeBytes: res.sizeBytes,
+      });
       fieldOnBlur();
     } catch (err) {
       setFileError(err.message || 'File upload failed');
@@ -149,52 +138,26 @@ export default function UploadProject() {
     return Boolean(trimText(watchedFile) || trimText(watchedLink));
   }, [watchedFile, watchedLink]);
 
-  const onSubmit = (data) => {
-    if (!trimText(data.fileUrl) && !trimText(data.link)) {
-      return;
-    }
+  const onSubmit = async (data) => {
+    if (!trimText(data.fileUrl) && !trimText(data.link)) return;
     try {
-      const latestProjects = getProjects();
-      if (
-        latestProjects.some(
-          (p) => p.problemId === data.problemId && p.studentId === user.id
-        )
-      ) {
-        showToast('You have already uploaded a project for this problem', 'error');
-        return;
-      }
-
-      const now = new Date().toISOString();
-      const newProject = {
-        id: generateId('proj'),
+      await api.uploadProject({
         problemId: data.problemId,
-        studentId: user.id,
         title: trimText(data.title),
         description: trimText(data.description),
         fileUrl: trimText(data.fileUrl) || undefined,
+        filePublicId: fileMeta?.publicId || undefined,
+        fileOriginalName: fileMeta?.originalName || undefined,
+        fileMimeType: fileMeta?.mimeType || undefined,
+        fileSizeBytes: fileMeta?.sizeBytes || undefined,
         link: trimText(data.link) || undefined,
-        createdAt: now,
-      };
-
-      saveProjects([newProject, ...latestProjects]);
-
-      // Status changes to Completed only after the upload succeeds
-      const latestWorks = getWorks().map((w) => {
-        if (w.problemId === data.problemId && w.studentId === user.id) {
-          return {
-            ...w,
-            status: WORK_STATUS.COMPLETED,
-            completedAt: now,
-          };
-        }
-        return w;
       });
-      saveWorks(latestWorks);
-
       allowLeaveRef.current = true;
+      setFileMeta(null);
       reset();
       setSubmittedMsg('Project uploaded! Your work status is now marked as Completed.');
       showToast('Project uploaded and problem marked Completed!', 'success');
+      await loadAvailable();
     } catch (err) {
       showToast(err.message || 'Failed to upload project', 'error');
     }
@@ -228,11 +191,13 @@ export default function UploadProject() {
         </div>
       )}
 
-      {inProgressProblems.length === 0 ? (
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading your active work...</div>
+      ) : inProgressWorks.length === 0 ? (
         <EmptyState
           title="No In Progress problems ready for upload"
           description={
-            existingProjects.length > 0
+            existingProjectsCount > 0
               ? 'You have already uploaded projects for your active work. Pick another approved problem to start working!'
               : 'Click "Interested" on an approved problem first before uploading a solution project.'
           }
@@ -248,7 +213,6 @@ export default function UploadProject() {
       ) : (
         <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
           <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-6">
-            {/* Problem Select */}
             <div>
               <label htmlFor="proj-problem" className="block text-sm font-semibold text-slate-700 mb-1">
                 Problem Worked On <span className="text-red-500">*</span>
@@ -261,9 +225,9 @@ export default function UploadProject() {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
                 <option value="">Select an In Progress problem</option>
-                {inProgressProblems.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title} ({p.category})
+                {inProgressWorks.map((w) => (
+                  <option key={w.problemId} value={w.problemId}>
+                    {w.problemTitle} ({w.problemCategory})
                   </option>
                 ))}
               </select>
@@ -272,7 +236,6 @@ export default function UploadProject() {
               )}
             </div>
 
-            {/* Project Title */}
             <div>
               <label htmlFor="proj-title" className="block text-sm font-semibold text-slate-700 mb-1">
                 Project Title <span className="text-red-500">*</span>
@@ -298,7 +261,6 @@ export default function UploadProject() {
               )}
             </div>
 
-            {/* Project Description */}
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label htmlFor="proj-desc" className="block text-sm font-semibold text-slate-700">
@@ -333,7 +295,6 @@ export default function UploadProject() {
               )}
             </div>
 
-            {/* File or Link section */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
               <div>
                 <h2 className="text-sm font-bold text-slate-800">
@@ -344,7 +305,6 @@ export default function UploadProject() {
                 </p>
               </div>
 
-              {/* Project File */}
               <div>
                 <span className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Project File (PDF, ZIP, PPTX, DOCX • Max 10 MB)
@@ -364,18 +324,21 @@ export default function UploadProject() {
                       {fileUploading ? (
                         <div className="p-4 rounded-xl border border-blue-200 bg-blue-50 flex items-center gap-3 text-xs font-medium text-slate-700">
                           <span className="w-5 h-5 border-2 border-blue-200 border-t-[#2563EB] rounded-full animate-spin" />
-                          <span>Uploading file...</span>
+                          <span>Uploading file to Cloudinary...</span>
                         </div>
                       ) : field.value ? (
                         <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 truncate">
                             <FiFileText className="w-4 h-4 text-[#2563EB] shrink-0" />
-                            <span className="truncate">{field.value}</span>
+                            <span className="truncate">
+                              {fileMeta?.originalName || field.value}
+                            </span>
                           </span>
                           <button
                             type="button"
                             onClick={() => {
                               field.onChange('');
+                              setFileMeta(null);
                               field.onBlur();
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100"
@@ -392,11 +355,6 @@ export default function UploadProject() {
                         >
                           <FiUploadCloud className="w-6 h-6 text-slate-400" />
                           <span>Choose PDF, ZIP, PPTX, or DOCX file</span>
-                          {!isCloudinaryConfigured() && (
-                            <span className="text-[11px] font-normal text-slate-400">
-                              Demo mode: stores filename locally
-                            </span>
-                          )}
                         </button>
                       )}
                     </div>
@@ -405,7 +363,6 @@ export default function UploadProject() {
                 {fileError && <p className="mt-1 text-xs text-red-600">{fileError}</p>}
               </div>
 
-              {/* Project HTTPS Link */}
               <div>
                 <label htmlFor="proj-link" className="block text-xs font-semibold text-slate-700 mb-1">
                   External Project Link (HTTPS URL)
@@ -417,7 +374,7 @@ export default function UploadProject() {
                   {...register('link', {
                     validate: (val) => {
                       const trimmed = trimText(val);
-                      if (!trimmed) return true; // optional if file provided
+                      if (!trimmed) return true;
                       return isValidHttpsUrl(trimmed) || 'Link must be a valid https:// URL';
                     },
                   })}

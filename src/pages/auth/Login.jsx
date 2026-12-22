@@ -1,21 +1,14 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiEye, FiEyeOff, FiLogIn, FiRotateCcw } from 'react-icons/fi';
+import { FiEye, FiEyeOff, FiLogIn } from 'react-icons/fi';
 import { ROLE_LABELS, ROLES } from '../../data/constants';
 import { useAuth, getRoleHomePath } from '../../context/AuthContext';
 import { isValidEmail } from '../../utils/validators';
 import { useToast } from '../../components/Toast';
 
-const SAMPLE_CARDS = [
-  { role: ROLES.CITIZEN, email: 'citizen1@test.com', pass: 'Test1234', label: 'Citizen' },
-  { role: ROLES.STUDENT, email: 'civil@test.com', pass: 'Test1234', label: 'Student (Civil)' },
-  { role: ROLES.INDUSTRY, email: 'industry1@test.com', pass: 'Test1234', label: 'Industry 1' },
-  { role: ROLES.ADMIN, email: 'admin@civicsolve.com', pass: 'admin123', label: 'Admin' },
-];
-
 export default function Login() {
-  const { login, handleResetDemo } = useAuth();
+  const { login } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
@@ -24,7 +17,6 @@ export default function Login() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, touchedFields, isValid, isSubmitting },
   } = useForm({
     mode: 'all',
@@ -35,31 +27,15 @@ export default function Login() {
     },
   });
 
-  const onSubmit = (data) => {
+  const onSubmit = async (data) => {
     setAuthError('');
-    const result = login(data.email, data.password, data.role);
+    const result = await login(data.email, data.password, data.role);
     if (!result.ok) {
       setAuthError(result.error || 'Invalid credentials');
       return;
     }
     showToast(`Welcome back, ${result.user.name}!`, 'success');
     navigate(getRoleHomePath(result.user.role), { replace: true });
-  };
-
-  const fillSampleAccount = (sample) => {
-    setAuthError('');
-    setValue('email', sample.email, { shouldValidate: true, shouldTouch: true });
-    setValue('password', sample.pass, { shouldValidate: true, shouldTouch: true });
-    setValue('role', sample.role, { shouldValidate: true, shouldTouch: true });
-  };
-
-  const onResetDemo = () => {
-    const res = handleResetDemo();
-    if (res.ok) {
-      showToast('Demo accounts and data reset successfully', 'success');
-    } else {
-      showToast(res.error || 'Reset failed', 'error');
-    }
   };
 
   return (
@@ -113,7 +89,7 @@ export default function Login() {
               placeholder="you@example.com"
               {...register('email', {
                 required: 'Email is required',
-                validate: (val) => isValidEmail(val) || 'Enter a valid email address',
+                validate: (val) => isValidEmail(val) || 'Enter a valid email',
               })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
@@ -171,51 +147,20 @@ export default function Login() {
         </p>
       </div>
 
-      {/* Demo Sample Accounts */}
-      <div className="w-full max-w-md mt-6 bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">Sample Accounts (Demo Only)</h2>
-            <p className="text-xs text-slate-500">Click any card to auto-fill credentials</p>
-          </div>
-          <button
-            type="button"
-            onClick={onResetDemo}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 text-slate-700 hover:bg-slate-50"
-          >
-            <FiRotateCcw className="w-3.5 h-3.5" />
-            Reset demo data
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {SAMPLE_CARDS.map((s) => (
-            <button
-              key={s.email}
-              type="button"
-              onClick={() => fillSampleAccount(s)}
-              className="text-left p-2.5 rounded-xl border border-slate-200 hover:border-[#2563EB] hover:bg-blue-50/50 transition-colors"
-            >
-              <p className="text-xs font-bold text-slate-800">{s.label}</p>
-              <p className="text-[11px] text-slate-600 truncate">{s.email}</p>
-              <p className="text-[11px] font-mono text-slate-400">{s.pass}</p>
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
-          <p>
-            <strong>Citizens:</strong> citizen1@test.com – citizen10@test.com (Test1234)
-          </p>
-          <p>
-            <strong>Students:</strong> civil@test.com, civil2@test.com, cse@test.com, cse2@test.com,
-            ece@test.com, ece2@test.com, eee@test.com, mech@test.com, mech2@test.com, it@test.com
-            (Test1234)
-          </p>
-          <p>
-            <strong>Industries:</strong> industry1@test.com – industry10@test.com (Test1234)
-          </p>
-        </div>
+      <div className="w-full max-w-md mt-5 bg-white border border-slate-200 rounded-2xl p-4 text-xs text-slate-600 space-y-1">
+        <p className="font-semibold text-slate-800">Local Development Accounts</p>
+        <p>
+          Authentication is now verified by the Spring Boot API against BCrypt-hashed passwords in
+          PostgreSQL. No demo passwords are embedded in the frontend.
+        </p>
+        <p>
+          If you enabled <code className="font-mono">APP_SEED_ENABLED=true</code> in your backend
+          environment, sign in with the seeded emails (e.g.{' '}
+          <code className="font-mono">citizen1@test.com</code>,{' '}
+          <code className="font-mono">civil@test.com</code>,{' '}
+          <code className="font-mono">industry1@test.com</code>, or your configured admin email) and
+          the passwords set in your backend <code className="font-mono">.env</code>.
+        </p>
       </div>
     </div>
   );

@@ -13,6 +13,9 @@ export const ALLOWED_PROJECT_MIMES = [
 ];
 export const MAX_PROJECT_BYTES = 10 * 1024 * 1024; // 10 MB
 
+const EMAIL_PATTERN =
+  /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])$/;
+
 export function trimText(val) {
   return typeof val === 'string' ? val.trim() : '';
 }
@@ -34,7 +37,13 @@ export function countUniqueWords(text) {
 
 export function isValidEmail(email) {
   const trimmed = trimText(email);
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
+  const atIndex = trimmed.indexOf('@');
+  return (
+    trimmed.length <= 254 &&
+    atIndex > 0 &&
+    atIndex <= 64 &&
+    EMAIL_PATTERN.test(trimmed)
+  );
 }
 
 export function isValidName(name) {

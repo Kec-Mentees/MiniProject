@@ -11,11 +11,9 @@ import {
   FiHome,
   FiArrowRight,
   FiBookOpen,
-  FiRotateCcw,
 } from 'react-icons/fi';
 import { CATEGORY_DETAILS, PROBLEM_CATEGORIES, ROLES } from '../data/constants';
 import { useAuth } from '../context/AuthContext';
-import { useToast } from '../components/Toast';
 
 const CATEGORY_ICONS = {
   'Road & Infrastructure': FiTool,
@@ -28,20 +26,10 @@ const CATEGORY_ICONS = {
 };
 
 export default function Home() {
-  const { user, handleResetDemo } = useAuth();
-  const { showToast } = useToast();
+  const { user } = useAuth();
 
   const reportTarget =
     user?.role === ROLES.CITIZEN ? '/citizen/submit' : user ? '/problems' : '/signup';
-
-  const onResetClick = () => {
-    const res = handleResetDemo();
-    if (res.ok) {
-      showToast('Demo data has been reset to defaults', 'success');
-    } else {
-      showToast(res.error || 'Failed to reset demo data', 'error');
-    }
-  };
 
   return (
     <div className="space-y-16 pb-12">
@@ -175,26 +163,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Demo Data Reset Utility */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-xs">
-          <div>
-            <h3 className="text-base font-bold text-slate-900">Testing CivicSolve Demo?</h3>
-            <p className="text-sm text-slate-600 mt-0.5">
-              All changes are saved locally in your browser. You can restore the initial 10 sample
-              problems, users, suggestions, projects, and chats anytime.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onResetClick}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-          >
-            <FiRotateCcw className="w-4 h-4" />
-            Reset demo data
-          </button>
-        </div>
-      </section>
     </div>
   );
 }

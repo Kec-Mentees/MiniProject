@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiSend, FiShield, FiArrowLeft, FiBriefcase } from 'react-icons/fi';
 import { formatTime, trimText } from '../utils/validators';
-import { getDisplayIndustryName, getDisplayUserName } from '../utils/storage';
 import { ROLES } from '../data/constants';
 
 export default function ChatWindow({
   chat,
-  problem,
-  student,
-  industry,
   currentUser,
   onSendMessage,
   readOnly = false,
@@ -16,6 +12,7 @@ export default function ChatWindow({
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -32,17 +29,21 @@ export default function ChatWindow({
   }
 
   const getSenderLabel = (senderId) => {
-    if (student && senderId === student.id) return getDisplayUserName(student, 'Student');
-    if (industry && senderId === industry.id) {
-      if (industry.removed) return 'Removed user';
-      return industry.companyName ? `${industry.companyName} (${industry.name})` : industry.name;
+    if (senderId === chat.studentId) {
+      return chat.studentRemoved ? 'Removed user' : chat.studentName || 'Student';
+    }
+    if (senderId === chat.industryId) {
+      if (chat.industryRemoved) return 'Removed user';
+      return chat.industryName && chat.industryContactName
+        ? `${chat.industryName} (${chat.industryContactName})`
+        : chat.industryName || 'Industry Partner';
     }
     return 'Participant';
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e?.preventDefault();
-    if (readOnly) return;
+    if (readOnly || sending) return;
     const trimmed = trimText(text);
     if (!trimmed) {
       setError('Message cannot be empty');
@@ -53,8 +54,13 @@ export default function ChatWindow({
       return;
     }
     setError('');
-    onSendMessage?.(chat.id, trimmed);
-    setText('');
+    setSending(true);
+    try {
+      await onSendMessage?.(chat.id, trimmed);
+      setText('');
+    } finally {
+      setSending(false);
+    }
   };
 
   const handleKeyDown = (e) => {
@@ -83,25 +89,29 @@ export default function ChatWindow({
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            {showIndustryPartner && industry && (
+            {showIndustryPartner && (
               <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
                 <FiBriefcase className="w-4 h-4 text-[#2563EB]" />
-                {getDisplayIndustryName(industry)}
+                {chat.industryRemoved ? 'Removed user' : chat.industryName}
               </span>
             )}
-            {showStudentPartner && student && (
+            {showStudentPartner && (
               <span className="text-sm font-bold text-slate-900">
-                {showIndustryPartner && industry
-                  ? `• ${getDisplayUserName(student, 'Student')}`
-                  : getDisplayUserName(student, 'Student')}
-                {!student.removed && student.department ? ` (${student.department})` : ''}
+                {showIndustryPartner
+                  ? `• ${chat.studentRemoved ? 'Removed user' : chat.studentName}`
+                  : chat.studentRemoved
+                  ? 'Removed user'
+                  : chat.studentName}
+                {!chat.studentRemoved && chat.studentDepartment
+                  ? ` (${chat.studentDepartment})`
+                  : ''}
               </span>
             )}
           </div>
 
-          {industry?.industryFields?.length > 0 && (
+          {chat.industryFields?.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
-              {industry.industryFields.map((field) => (
+              {chat.industryFields.map((field) => (
                 <span
                   key={field}
                   className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-[#2563EB] border border-blue-100"
@@ -112,9 +122,9 @@ export default function ChatWindow({
             </div>
           )}
 
-          {problem && (
+          {chat.problemTitle && (
             <p className="mt-1.5 text-xs text-slate-500 truncate">
-              Problem: <span className="font-medium text-slate-700">{problem.title}</span>
+              Problem: <span className="font-medium text-slate-700">{chat.problemTitle}</span>
             </p>
           )}
         </div>
@@ -128,7 +138,7 @@ export default function ChatWindow({
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
-        {chat.messages.length === 0 ? (
+        {(chat.messages || []).length === 0 ? (
           <div className="text-center py-10 text-sm text-slate-500">
             No messages yet. Say hello to start collaborating!
           </div>
@@ -188,12 +198,12 @@ export default function ChatWindow({
             </div>
             <button
               type="submit"
-              disabled={!trimText(text) || trimText(text).length > 500}
+              disabled={!trimText(text) || trimText(text).length > 500 || sending}
               aria-label="Send message"
               className="mb-5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 shrink-0"
             >
               <FiSend className="w-4 h-4" />
-              <span className="hidden sm:inline">Send</span>
+              <span className="hidden sm:inline">{sending ? 'Sending...' : 'Send'}</span>
             </button>
           </div>
         </form>

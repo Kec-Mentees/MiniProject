@@ -2,41 +2,32 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiBriefcase, FiCalendar, FiExternalLink, FiMessageSquare } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
-import { DATA_UPDATED_EVENT, getProblems, getSuggestions } from '../../utils/storage';
+import { api } from '../../utils/api';
 import { formatDate } from '../../utils/validators';
 import EmptyState from '../../components/EmptyState';
 
 export default function MySuggestions() {
   const { user } = useAuth();
   const [mySuggestions, setMySuggestions] = useState([]);
-  const [problemsMap, setProblemsMap] = useState({});
-
-  const loadData = () => {
-    if (!user) return;
-    setMySuggestions(
-      getSuggestions()
-        .filter((s) => s.industryId === user.id)
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-    );
-    const map = {};
-    for (const p of getProblems()) map[p.id] = p;
-    setProblemsMap(map);
-  };
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
+    let active = true;
+    (async () => {
+      try {
+        const list = await api.getMySuggestions();
+        if (active) setMySuggestions(list || []);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
+      active = false;
     };
-  }, [user?.id]);
+  }, []);
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      {/* Company & Fields Header */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
@@ -70,7 +61,9 @@ export default function MySuggestions() {
         </p>
       </div>
 
-      {mySuggestions.length === 0 ? (
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading your suggestions...</div>
+      ) : mySuggestions.length === 0 ? (
         <EmptyState
           icon={FiMessageSquare}
           title="No suggestions posted yet"
@@ -86,46 +79,41 @@ export default function MySuggestions() {
         />
       ) : (
         <div className="space-y-4">
-          {mySuggestions.map((sug) => {
-            const problem = problemsMap[sug.problemId];
-            return (
-              <div
-                key={sug.id}
-                className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#2563EB] border border-blue-200">
-                      {problem?.category || 'Civic Problem'}
-                    </span>
-                    <h2 className="mt-2 text-lg font-bold text-slate-900">
-                      {problem?.title || 'Problem'}
-                    </h2>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                    <FiCalendar className="w-3.5 h-3.5" />
-                    {formatDate(sug.createdAt)}
+          {mySuggestions.map((sug) => (
+            <div
+              key={sug.id}
+              className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#2563EB] border border-blue-200">
+                    {sug.problemCategory || 'Civic Problem'}
                   </span>
+                  <h2 className="mt-2 text-lg font-bold text-slate-900">
+                    {sug.problemTitle || 'Problem'}
+                  </h2>
                 </div>
-
-                <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                  {sug.text}
-                </p>
-
-                {problem && (
-                  <div className="flex justify-end">
-                    <Link
-                      to={`/problems/${problem.id}`}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB] hover:underline"
-                    >
-                      View Problem Details
-                      <FiExternalLink className="w-3.5 h-3.5" />
-                    </Link>
-                  </div>
-                )}
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                  <FiCalendar className="w-3.5 h-3.5" />
+                  {formatDate(sug.createdAt)}
+                </span>
               </div>
-            );
-          })}
+
+              <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                {sug.text}
+              </p>
+
+              <div className="flex justify-end">
+                <Link
+                  to={`/problems/${sug.problemId}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB] hover:underline"
+                >
+                  View Problem Details
+                  <FiExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

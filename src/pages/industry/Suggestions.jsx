@@ -2,15 +2,8 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FiBriefcase, FiCheckCircle, FiSend } from 'react-icons/fi';
-import { PROBLEM_STATUS } from '../../data/constants';
 import { useAuth } from '../../context/AuthContext';
-import {
-  DATA_UPDATED_EVENT,
-  generateId,
-  getProblems,
-  getSuggestions,
-  saveSuggestions,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import { countWords, trimText } from '../../utils/validators';
 import { useToast } from '../../components/Toast';
 
@@ -24,28 +17,26 @@ export default function Suggestions() {
   const [successMsg, setSuccessMsg] = useState('');
   const [dupError, setDupError] = useState('');
 
-  const loadProblems = () => {
-    const myFields = user?.industryFields || [];
-    const list = getProblems()
-      .filter((p) => p.status === PROBLEM_STATUS.APPROVED)
-      .sort((a, b) => {
-        const am = myFields.includes(a.category) ? 1 : 0;
-        const bm = myFields.includes(b.category) ? 1 : 0;
-        return bm - am;
-      });
-    setApprovedProblems(list);
-  };
-
   useEffect(() => {
-    loadProblems();
-    const sync = () => loadProblems();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
+    let active = true;
+    (async () => {
+      try {
+        const myFields = user?.industryFields || [];
+        const list = (await api.listApprovedProblems()) || [];
+        list.sort((a, b) => {
+          const am = myFields.includes(a.category) ? 1 : 0;
+          const bm = myFields.includes(b.category) ? 1 : 0;
+          return bm - am;
+        });
+        if (active) setApprovedProblems(list);
+      } catch (err) {
+        if (active) showToast(err.message || 'Could not load approved problems', 'error');
+      }
+    })();
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
+      active = false;
     };
-  }, [user?.industryFields]);
+  }, [user?.industryFields, showToast]);
 
   const {
     register,
@@ -72,47 +63,30 @@ export default function Suggestions() {
   }, [preselectedProblemId, approvedProblems, setValue]);
 
   const textVal = watch('text') || '';
-  const selectedProblemId = watch('problemId');
   const wordCount = countWords(textVal);
 
-  const onSubmit = (data) => {
+  const onSubmit = async (data) => {
     setDupError('');
     setSuccessMsg('');
-    const cleanText = trimText(data.text);
-    const normalized = cleanText.toLowerCase();
-
-    const existing = getSuggestions();
-    const isDuplicate = existing.some(
-      (s) =>
-        s.problemId === data.problemId &&
-        trimText(s.text).toLowerCase() === normalized
-    );
-
-    if (isDuplicate) {
-      setDupError('This exact suggestion text has already been posted on this problem.');
-      return;
-    }
-
     try {
-      const newSuggestion = {
-        id: generateId('sug'),
+      await api.createSuggestion({
         problemId: data.problemId,
-        industryId: user.id,
-        text: cleanText,
-        createdAt: new Date().toISOString(),
-      };
-      saveSuggestions([newSuggestion, ...existing]);
+        text: trimText(data.text),
+      });
       reset({ problemId: data.problemId, text: '' });
       setSuccessMsg('Your technical suggestion has been published!');
       showToast('Suggestion added successfully!', 'success');
     } catch (err) {
-      showToast(err.message || 'Failed to save suggestion', 'error');
+      if (err.status === 409) {
+        setDupError(err.message || 'This exact suggestion text has already been posted.');
+      } else {
+        showToast(err.message || 'Failed to save suggestion', 'error');
+      }
     }
   };
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-      {/* Company & Fields Header */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
         <div className="flex items-center gap-2 text-lg font-extrabold text-slate-900">
           <FiBriefcase className="w-5 h-5 text-[#2563EB]" />
@@ -212,16 +186,6 @@ export default function Suggestions() {
                   const wc = countWords(trimmed);
                   if (wc < 30) return `Suggestion must be at least 30 words (currently ${wc})`;
                   if (wc > 300) return `Suggestion cannot exceed 300 words (currently ${wc})`;
-                  if (selectedProblemId) {
-                    const dup = getSuggestions().some(
-                      (s) =>
-                        s.problemId === selectedProblemId &&
-                        trimText(s.text).toLowerCase() === trimmed.toLowerCase()
-                    );
-                    if (dup) {
-                      return 'This exact suggestion text has already been posted on this problem';
-                    }
-                  }
                   return true;
                 },
               })}

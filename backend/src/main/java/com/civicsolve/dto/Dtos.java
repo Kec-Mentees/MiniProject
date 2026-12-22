@@ -1,0 +1,359 @@
+package com.civicsolve.dto;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.time.Instant;
+import java.util.List;
+
+public final class Dtos {
+    private Dtos() {}
+
+    // --- Shared ---
+    public record LocationDto(
+            @NotNull(message = "Latitude is required") Double lat,
+            @NotNull(message = "Longitude is required") Double lng
+    ) {}
+
+    public record UploadMetadataDto(
+            String url,
+            String publicId,
+            String originalName,
+            String mimeType,
+            Long sizeBytes
+    ) {}
+
+    public record RatingSummaryDto(double average, long count) {}
+
+    // --- Auth & Users ---
+    public record LoginRequest(
+            @NotBlank(message = "Email is required") String email,
+            @NotBlank(message = "Password is required") String password,
+            @NotBlank(message = "Role is required") String role
+    ) {}
+
+    public record SignupRequest(
+            @NotBlank(message = "Name is required") String name,
+            @NotBlank(message = "Email is required") String email,
+            @NotBlank(message = "Phone number is required") String phone,
+            @NotBlank(message = "Role is required") String role,
+            @NotBlank(message = "Password is required") String password,
+            String department,
+            String companyName,
+            List<String> industryFields
+    ) {}
+
+    public record UserProfileDto(
+            String id,
+            String name,
+            String email,
+            String phone,
+            String role,
+            String department,
+            String companyName,
+            List<String> industryFields,
+            boolean removed,
+            Instant createdAt
+    ) {}
+
+    public record AuthResponse(
+            String accessToken,
+            String tokenType,
+            long expiresIn,
+            UserProfileDto user
+    ) {}
+
+    public record AdminUserDto(
+            String id,
+            String name,
+            String email,
+            String phone,
+            String role,
+            String department,
+            String companyName,
+            List<String> industryFields,
+            boolean removed,
+            Instant createdAt
+    ) {}
+
+    // --- Problems ---
+    public record CreateProblemRequest(
+            @NotBlank(message = "Title is required") String title,
+            @NotBlank(message = "Category is required") String category,
+            @NotBlank(message = "Description is required") String description,
+            @NotBlank(message = "Photo URL is required") String photoUrl,
+            String photoPublicId,
+            String photoOriginalName,
+            String photoMimeType,
+            Long photoSizeBytes,
+            @NotNull(message = "Location is required") LocationDto location,
+            @NotBlank(message = "Affected area name is required") String areaName,
+            @NotNull(message = "People affected is required")
+            @Min(value = 10, message = "Must be a whole number of at least 10") Integer peopleAffected
+    ) {}
+
+    public record VerifyProblemRequest(
+            @NotBlank(message = "Decision is required") String decision,
+            String rejectReason
+    ) {}
+
+    public record ProblemSummaryDto(
+            String id,
+            String title,
+            String category,
+            String description,
+            String photoUrl,
+            LocationDto location,
+            String areaName,
+            int peopleAffected,
+            String status,
+            String rejectReason,
+            String citizenId,
+            String citizenName,
+            String citizenEmail, // populated ONLY for admin endpoints
+            Instant createdAt,
+            Instant verifiedAt,
+            long workingCount,
+            long completedCount
+    ) {}
+
+    public record IndustrySuggestionDto(
+            String id,
+            String problemId,
+            String problemTitle,
+            String problemCategory,
+            String industryId,
+            String industryName,
+            String companyName,
+            boolean industryRemoved,
+            List<String> industryFields,
+            RatingSummaryDto industryRating,
+            String text,
+            Instant createdAt
+    ) {}
+
+    public record RelevantIndustryDto(
+            String id,
+            String name,
+            String companyName,
+            List<String> industryFields,
+            boolean removed,
+            RatingSummaryDto rating,
+            String suggestionText,
+            String collaborationChoice, // null, Accepted, Rejected
+            String chatId
+    ) {}
+
+    public record StudentWorkDto(
+            String id,
+            String problemId,
+            String problemTitle,
+            String problemCategory,
+            String studentId,
+            String studentName,
+            String studentDepartment,
+            boolean studentRemoved,
+            String status,
+            Instant startedAt,
+            Instant completedAt,
+            String projectTitle,
+            List<String> chatIds
+    ) {}
+
+    public record ProblemDetailDto(
+            ProblemSummaryDto problem,
+            StudentWorkDto myWork,
+            List<IndustrySuggestionDto> suggestions,
+            List<RelevantIndustryDto> relevantIndustries
+    ) {}
+
+    // --- Projects ---
+    public record CreateProjectRequest(
+            @NotBlank(message = "Problem is required") String problemId,
+            @NotBlank(message = "Project title is required") String title,
+            @NotBlank(message = "Project description is required") String description,
+            String fileUrl,
+            String filePublicId,
+            String fileOriginalName,
+            String fileMimeType,
+            Long fileSizeBytes,
+            String link
+    ) {}
+
+    public record ProjectDto(
+            String id,
+            String problemId,
+            String problemTitle,
+            String problemCategory,
+            String studentId,
+            String studentName,
+            String studentDepartment,
+            boolean studentRemoved,
+            String title,
+            String description,
+            String fileUrl,
+            String fileOriginalName,
+            String fileMimeType,
+            Long fileSizeBytes,
+            String link,
+            Instant createdAt
+    ) {}
+
+    // --- Suggestions ---
+    public record CreateSuggestionRequest(
+            @NotBlank(message = "Problem is required") String problemId,
+            @NotBlank(message = "Suggestion text is required") String text
+    ) {}
+
+    // --- Collaborations & Chats ---
+    public record CollaborationRequest(
+            @NotBlank(message = "Problem is required") String problemId,
+            @NotBlank(message = "Industry is required") String industryId,
+            @NotBlank(message = "Choice is required") String choice
+    ) {}
+
+    public record CollaborationDto(
+            String id,
+            String problemId,
+            String problemTitle,
+            String problemCategory,
+            String studentId,
+            String studentName,
+            boolean studentRemoved,
+            String industryId,
+            String industryName,
+            boolean industryRemoved,
+            String choice,
+            Instant updatedAt,
+            String chatId
+    ) {}
+
+    public record ChatMessageDto(
+            String id,
+            String chatId,
+            String senderId,
+            String text,
+            Instant sentAt
+    ) {}
+
+    public record SendMessageRequest(
+            @NotBlank(message = "Message cannot be empty")
+            @Size(max = 500, message = "Message cannot exceed 500 characters")
+            String text
+    ) {}
+
+    public record ChatDto(
+            String id,
+            String problemId,
+            String problemTitle,
+            String problemCategory,
+            String studentId,
+            String studentName,
+            String studentDepartment,
+            boolean studentRemoved,
+            String industryId,
+            String industryName,
+            String industryContactName,
+            List<String> industryFields,
+            boolean industryRemoved,
+            RatingSummaryDto industryRating,
+            String collaborationId,
+            List<ChatMessageDto> messages
+    ) {}
+
+    // --- Reports ---
+    public record CreateReportRequest(
+            @NotBlank(message = "Industry is required") String industryId,
+            @NotBlank(message = "Problem is required") String problemId,
+            String collaborationId,
+            @NotBlank(message = "Reason is required") String reason,
+            @NotBlank(message = "Details are required")
+            @Size(min = 20, max = 500, message = "Details must be between 20 and 500 characters")
+            String details
+    ) {}
+
+    public record UpdateReportRequest(
+            @NotBlank(message = "Status is required") String status,
+            @Size(max = 500, message = "Admin note cannot exceed 500 characters") String adminNote
+    ) {}
+
+    public record IndustryReportDto(
+            String id,
+            String studentId,
+            String studentName,
+            boolean studentRemoved,
+            String industryId,
+            String industryName,
+            boolean industryRemoved,
+            String collaborationId,
+            String problemId,
+            String reason,
+            String details,
+            String status,
+            String adminNote,
+            Instant createdAt,
+            Instant resolvedAt
+    ) {}
+
+    // --- Reviews ---
+    public record UpsertReviewRequest(
+            @Min(value = 1, message = "Rating must be between 1 and 5")
+            @Max(value = 5, message = "Rating must be between 1 and 5")
+            int rating,
+            @Size(max = 300, message = "Review cannot exceed 300 characters")
+            String reviewText
+    ) {}
+
+    public record IndustryReviewDto(
+            String id,
+            String industryId,
+            String industryName,
+            boolean industryRemoved,
+            String studentId,
+            String studentName,
+            boolean studentRemoved,
+            int rating,
+            String reviewText,
+            Instant createdAt,
+            Instant updatedAt
+    ) {}
+
+    public record IndustryReviewsResponse(
+            RatingSummaryDto summary,
+            List<IndustryReviewDto> reviews
+    ) {}
+
+    // --- Admin Dashboard ---
+    public record AdminStatsDto(
+            long pendingProblems,
+            long approvedProblems,
+            long rejectedProblems,
+            long citizens,
+            long students,
+            long industries,
+            long studentsWorking,
+            long completedWorks,
+            long projects,
+            long suggestions
+    ) {}
+
+    public record AdminDashboardDto(
+            AdminStatsDto stats,
+            List<ProblemSummaryDto> pendingProblems
+    ) {}
+
+    // --- Upload ---
+    public record UploadConfigDto(boolean backendUploadEnabled) {}
+
+    public record UploadResponseDto(
+            String url,
+            String publicId,
+            String originalName,
+            String mimeType,
+            long sizeBytes,
+            String mode
+    ) {}
+}

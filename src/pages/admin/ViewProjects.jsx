@@ -1,63 +1,51 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FiExternalLink, FiFileText, FiUser, FiCalendar } from 'react-icons/fi';
-import {
-  DATA_UPDATED_EVENT,
-  getDisplayUserName,
-  getProblems,
-  getProjects,
-  getUsers,
-} from '../../utils/storage';
+import { api } from '../../utils/api';
 import { formatDate } from '../../utils/validators';
 import AdminLayout from './AdminLayout';
 import EmptyState from '../../components/EmptyState';
+import { useToast } from '../../components/Toast';
 
 export default function ViewProjects() {
+  const { showToast } = useToast();
   const [projects, setProjects] = useState([]);
-  const [problemsMap, setProblemsMap] = useState({});
-  const [usersMap, setUsersMap] = useState({});
-
-  const loadData = () => {
-    setProjects(getProjects());
-    const pMap = {};
-    for (const p of getProblems()) pMap[p.id] = p;
-    setProblemsMap(pMap);
-    const uMap = {};
-    for (const u of getUsers()) uMap[u.id] = u;
-    setUsersMap(uMap);
-  };
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
+    let active = true;
+    (async () => {
+      try {
+        const list = await api.adminListProjects();
+        if (active) setProjects(list || []);
+      } catch (err) {
+        if (active) showToast(err.message || 'Could not load projects', 'error');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
+      active = false;
     };
-  }, []);
-
-  const sortedProjects = useMemo(() => {
-    return [...projects].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  }, [projects]);
+  }, [showToast]);
 
   return (
     <AdminLayout
       title="Submitted Student Projects"
       subtitle="View-only archive of completed student solution projects. Visible to Admin only."
     >
-      {sortedProjects.length === 0 ? (
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading submitted projects...</div>
+      ) : projects.length === 0 ? (
         <EmptyState
           title="No projects uploaded yet"
           description="Projects submitted by students upon completing civic problems will appear here."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {sortedProjects.map((proj) => {
-            const student = usersMap[proj.studentId];
-            const problem = problemsMap[proj.problemId];
+          {projects.map((proj) => {
             const isFileExternalUrl =
               typeof proj.fileUrl === 'string' && proj.fileUrl.startsWith('https://');
+            const fileLabel = proj.fileOriginalName || proj.fileUrl;
 
             return (
               <div
@@ -67,7 +55,7 @@ export default function ViewProjects() {
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-green-50 text-[#16A34A] border border-green-200">
-                      {problem?.category || 'Civic Solution'}
+                      {proj.problemCategory || 'Civic Solution'}
                     </span>
                     <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                       <FiCalendar className="w-3.5 h-3.5" />
@@ -81,12 +69,14 @@ export default function ViewProjects() {
                     <p className="inline-flex items-center gap-1.5">
                       <FiUser className="w-3.5 h-3.5 text-[#2563EB]" />
                       <span>
-                        <strong>{getDisplayUserName(student, 'Student')}</strong>
-                        {!student?.removed && student?.department ? ` (${student.department} Dept)` : ''}
+                        <strong>{proj.studentRemoved ? 'Removed user' : proj.studentName}</strong>
+                        {!proj.studentRemoved && proj.studentDepartment
+                          ? ` (${proj.studentDepartment} Dept)`
+                          : ''}
                       </span>
                     </p>
                     <p className="text-slate-500">
-                      Problem: <strong className="text-slate-700">{problem?.title || '—'}</strong>
+                      Problem: <strong className="text-slate-700">{proj.problemTitle || '—'}</strong>
                     </p>
                   </div>
 
@@ -96,7 +86,7 @@ export default function ViewProjects() {
                 </div>
 
                 <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs font-semibold">
-                  {proj.fileUrl &&
+                  {fileLabel &&
                     (isFileExternalUrl ? (
                       <a
                         href={proj.fileUrl}
@@ -110,7 +100,7 @@ export default function ViewProjects() {
                     ) : (
                       <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
                         <FiFileText className="w-3.5 h-3.5 text-[#2563EB]" />
-                        File: {proj.fileUrl}
+                        File: {fileLabel}
                       </span>
                     ))}
 

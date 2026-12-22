@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FiSearch, FiFilter } from 'react-icons/fi';
-import { PROBLEM_CATEGORIES, PROBLEM_STATUS } from '../data/constants';
-import { DATA_UPDATED_EVENT, getProblemCounts, getProblems, getWorks } from '../utils/storage';
+import { PROBLEM_CATEGORIES } from '../data/constants';
+import { api } from '../utils/api';
 import ProblemCard from '../components/ProblemCard';
 import EmptyState from '../components/EmptyState';
 
@@ -14,23 +14,28 @@ export default function PublicProblems() {
     PROBLEM_CATEGORIES.includes(initialCat) ? initialCat : 'All'
   );
   const [problems, setProblems] = useState([]);
-  const [works, setWorks] = useState([]);
-
-  const loadData = () => {
-    setProblems(getProblems().filter((p) => p.status === PROBLEM_STATUS.APPROVED));
-    setWorks(getWorks());
-  };
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    loadData();
-    const sync = () => loadData();
-    window.addEventListener('storage', sync);
-    window.addEventListener(DATA_UPDATED_EVENT, sync);
+    let active = true;
+    setLoading(true);
+    setError('');
+    const timer = setTimeout(async () => {
+      try {
+        const list = await api.listApprovedProblems({ category, search: search.trim() });
+        if (active) setProblems(list || []);
+      } catch (err) {
+        if (active) setError(err.message || 'Failed to load problems');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 150);
     return () => {
-      window.removeEventListener('storage', sync);
-      window.removeEventListener(DATA_UPDATED_EVENT, sync);
+      active = false;
+      clearTimeout(timer);
     };
-  }, []);
+  }, [category, search]);
 
   const handleCategoryChange = (val) => {
     setCategory(val);
@@ -41,19 +46,6 @@ export default function PublicProblems() {
     }
     setSearchParams(searchParams, { replace: true });
   };
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return problems.filter((p) => {
-      if (category !== 'All' && p.category !== category) return false;
-      if (!q) return true;
-      return (
-        p.title.toLowerCase().includes(q) ||
-        p.areaName.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q)
-      );
-    });
-  }, [problems, category, search]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
@@ -96,25 +88,29 @@ export default function PublicProblems() {
         </div>
       </div>
 
-      {/* Grid */}
-      {filtered.length === 0 ? (
+      {error && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="p-12 text-center text-sm text-slate-500">Loading approved problems...</div>
+      ) : problems.length === 0 ? (
         <EmptyState
           title="No problems yet"
           description="No approved civic problems match your current search or category filter."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((problem) => {
-            const counts = getProblemCounts(problem.id, works);
-            return (
-              <ProblemCard
-                key={problem.id}
-                problem={problem}
-                workingCount={counts.working}
-                completedCount={counts.completed}
-              />
-            );
-          })}
+          {problems.map((problem) => (
+            <ProblemCard
+              key={problem.id}
+              problem={problem}
+              workingCount={problem.workingCount ?? 0}
+              completedCount={problem.completedCount ?? 0}
+            />
+          ))}
         </div>
       )}
     </div>
