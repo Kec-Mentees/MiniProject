@@ -21,3 +21,6 @@ pnpm-debug.log*
 *.swo
 .idea/
 .vscode/
+
+#Extras
+./CollegeList.pdf
