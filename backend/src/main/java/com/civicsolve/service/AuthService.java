@@ -2,6 +2,7 @@ package com.civicsolve.service;
 
 import com.civicsolve.config.DomainConstants;
 import com.civicsolve.dto.Dtos.AuthResponse;
+import com.civicsolve.dto.Dtos.CollegeOptionDto;
 import com.civicsolve.dto.Dtos.LoginRequest;
 import com.civicsolve.dto.Dtos.SignupRequest;
 import com.civicsolve.exception.ApiException;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -23,17 +25,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenService jwtTokenService;
     private final DtoMapper mapper;
+    private final CollegeDirectoryService collegeDirectoryService;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtTokenService jwtTokenService,
-            DtoMapper mapper
+            DtoMapper mapper,
+            CollegeDirectoryService collegeDirectoryService
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenService = jwtTokenService;
         this.mapper = mapper;
+        this.collegeDirectoryService = collegeDirectoryService;
     }
 
     @Transactional(readOnly = true)
@@ -110,18 +115,24 @@ public class AuthService {
             }
             user.setDepartment(dept);
             String college = TextValidation.trim(req.college());
-            if (DomainConstants.COLLEGE_KONGU.equals(college)) {
-                if (!email.toLowerCase().endsWith("@kongu.edu")) {
-                    throw ApiException.badRequest(
-                            "Use your Kongu Engineering College email ending in @kongu.edu");
+            Optional<CollegeOptionDto> selectedCollege = collegeDirectoryService.findByName(college);
+            if (selectedCollege.isPresent()) {
+                CollegeOptionDto option = selectedCollege.get();
+                if (!collegeDirectoryService.isValidEmailForCollege(option.name(), email)) {
+                    String domains = option.emailDomains().stream()
+                            .map(domain -> "@" + domain)
+                            .reduce((first, next) -> first + " or " + next)
+                            .orElse("an institutional email domain");
+                    throw ApiException.badRequest("Use an email ending in " + domains);
                 }
-                user.setCollegeName(DomainConstants.COLLEGE_KONGU);
+                user.setCollegeName(option.name());
                 user.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_VERIFIED);
             } else if (DomainConstants.COLLEGE_OTHER.equals(college)) {
                 String requestedCollegeName = TextValidation.trim(req.requestedCollegeName());
                 String requestedCollegeEmail = TextValidation.trim(req.requestedCollegeEmail()).toLowerCase();
                 if (requestedCollegeName.length() < 2 || requestedCollegeName.length() > 120
-                        || DomainConstants.COLLEGE_KONGU.equalsIgnoreCase(requestedCollegeName)) {
+                        || DomainConstants.COLLEGE_KONGU.equalsIgnoreCase(requestedCollegeName)
+                        || collegeDirectoryService.findByName(requestedCollegeName).isPresent()) {
                     throw ApiException.badRequest("Enter a valid college name");
                 }
                 if (!TextValidation.isValidEmail(requestedCollegeEmail)) {

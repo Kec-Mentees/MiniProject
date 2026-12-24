@@ -92,6 +92,8 @@ public final class Dtos {
             @NotBlank(message = "Review decision is required") String decision
     ) {}
 
+    public record CollegeOptionDto(String name, List<String> emailDomains) {}
+
     // --- Problems ---
     public record CreateProblemRequest(
             @NotBlank(message = "Title is required") String title,

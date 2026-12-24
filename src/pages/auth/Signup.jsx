@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiEye, FiEyeOff, FiUserPlus } from 'react-icons/fi';
@@ -12,7 +12,9 @@ import {
   trimText,
 } from '../../utils/validators';
 import { useToast } from '../../components/Toast';
+import { api } from '../../utils/api';
 
+const OTHER_COLLEGE = '__other__';
 const SIGNUP_ROLES = [
   { value: ROLES.CITIZEN, label: 'Citizen (Report civic problems)' },
   { value: ROLES.STUDENT, label: 'Student (Solve problems & upload projects)' },
@@ -26,13 +28,32 @@ export default function Signup() {
   const [showPass, setShowPass] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [serverError, setServerError] = useState('');
+  const [collegeOptions, setCollegeOptions] = useState([]);
+  const [collegeListError, setCollegeListError] = useState('');
+  const [collegeListLoading, setCollegeListLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    api.listColleges()
+      .then((options) => {
+        if (active) setCollegeOptions(options);
+      })
+      .catch((err) => {
+        if (active) setCollegeListError(err.message || 'Could not load the college list');
+      })
+      .finally(() => {
+        if (active) setCollegeListLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const {
     register,
     control,
     watch,
     handleSubmit,
-    trigger,
     formState: { errors, touchedFields, isValid, isSubmitting },
   } = useForm({
     mode: 'all',
@@ -55,6 +76,7 @@ export default function Signup() {
 
   const selectedRole = watch('role');
   const selectedCollege = watch('college');
+  const selectedCollegeOption = collegeOptions.find((option) => option.name === selectedCollege);
   const passwordValue = watch('password');
 
   const onSubmit = async (data) => {
@@ -156,10 +178,19 @@ export default function Signup() {
                   if (!isValidEmail(clean)) return 'Enter a valid email';
                   if (
                     selectedRole === ROLES.STUDENT &&
-                    selectedCollege === 'Kongu Engineering College' &&
-                    !clean.endsWith('@kongu.edu')
+                    selectedCollege &&
+                    selectedCollege !== OTHER_COLLEGE &&
+                    (!selectedCollegeOption ||
+                      !selectedCollegeOption.emailDomains.some((domain) =>
+                        clean.endsWith(`@${domain.toLowerCase()}`)
+                      ))
                   ) {
-                    return 'Use your Kongu Engineering College email ending in @kongu.edu';
+                    const domains = selectedCollegeOption?.emailDomains
+                      .map((domain) => `@${domain}`)
+                      .join(' or ');
+                    return domains
+                      ? `Use an email ending in ${domains}`
+                      : 'Select a college from the current list';
                   }
                   return true;
                 },
@@ -210,29 +241,39 @@ export default function Signup() {
                 {...register('college', {
                   validate: (value) =>
                     Boolean(value) || 'Please select your college',
-                  onChange: () => {
-                    void trigger('email');
-                  },
+                  deps: 'email',
                 })}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
-                <option value="">Select college</option>
-                <option value="Kongu Engineering College">Kongu Engineering College</option>
-                <option value="__other__">Can&apos;t find your college?</option>
+                <option value="">
+                  {collegeListLoading ? 'Loading colleges...' : 'Select college'}
+                </option>
+                {collegeOptions.map((option) => (
+                  <option key={option.name} value={option.name}>{option.name}</option>
+                ))}
+                <option value={OTHER_COLLEGE}>Can&apos;t find your college?</option>
               </select>
               {touchedFields.college && errors.college && (
                 <p className="mt-1 text-xs text-red-600">{errors.college.message}</p>
               )}
+              {collegeListError && (
+                <p role="alert" className="mt-1 text-xs text-red-600">
+                  College list unavailable: {collegeListError}
+                </p>
+              )}
             </div>
 
-            {selectedCollege === 'Kongu Engineering College' && (
+            {selectedCollegeOption && (
               <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
-                Students selecting Kongu Engineering College must register with an email ending in
-                {' '}<strong>@kongu.edu</strong>.
+                Use an email ending in{' '}
+                <strong>
+                  {selectedCollegeOption.emailDomains.map((domain) => `@${domain}`).join(' or ')}
+                </strong>{' '}
+                for {selectedCollegeOption.name}.
               </p>
             )}
 
-            {selectedCollege === '__other__' && (
+            {selectedCollege === OTHER_COLLEGE && (
               <>
                 <div>
                   <label htmlFor="signup-college-name" className="block text-sm font-semibold text-slate-700 mb-1">
@@ -244,7 +285,7 @@ export default function Signup() {
                     maxLength={120}
                     {...register('requestedCollegeName', {
                       validate: (value) => {
-                        if (selectedCollege !== '__other__') return true;
+                        if (selectedCollege !== OTHER_COLLEGE) return true;
                         const clean = trimText(value);
                         return (clean.length >= 2 && clean.length <= 120) ||
                           'Enter a college name between 2 and 120 characters';
@@ -267,7 +308,7 @@ export default function Signup() {
                     autoComplete="email"
                     {...register('requestedCollegeEmail', {
                       validate: (value) => {
-                        if (selectedCollege !== '__other__') return true;
+                        if (selectedCollege !== OTHER_COLLEGE) return true;
                         const clean = trimText(value);
                         if (!clean) return 'College email is required';
                         return isValidEmail(clean) || 'Enter a valid college email';
@@ -489,7 +530,11 @@ export default function Signup() {
 
           <button
             type="submit"
-            disabled={!isValid || isSubmitting}
+            disabled={
+              !isValid ||
+              isSubmitting ||
+              (selectedRole === ROLES.STUDENT && (collegeListLoading || Boolean(collegeListError)))
+            }
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#2563EB] hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             <FiUserPlus className="w-4 h-4" />

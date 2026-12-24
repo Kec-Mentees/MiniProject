@@ -28,6 +28,7 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 │       │   └── util/            # TextValidation helpers
 │       └── resources/
 │           ├── application.yml
+│           ├── college-directory.tsv
 │           └── db/migration/
 │               ├── V1__initial_schema.sql
 │               └── V2__student_college_verification.sql
@@ -129,7 +130,7 @@ If neither is configured:
 
 ## API Overview (`/api/v1`)
 
-- **Auth**: `POST /auth/signup`, `POST /auth/login`, `GET /auth/me`
+- **Auth**: `GET /auth/colleges`, `POST /auth/signup`, `POST /auth/login`, `GET /auth/me`
 - **Problems**: `GET /problems`, `GET /problems/mine`, `GET /problems/{id}`, `POST /problems`, `POST /problems/{id}/interest`
 - **Student**: `GET /student/works`, `GET /student/projects`, `POST /projects`
 - **Industry**: `GET /industry/suggestions/mine`, `POST /suggestions`, `GET /industries/{industryId}/reviews`, `PUT /industries/{industryId}/reviews`
@@ -140,9 +141,11 @@ If neither is configured:
 
 ### Student college verification
 
-Student signup requires a college selection. Kongu Engineering College students must use an account email ending in `@kongu.edu`; the backend enforces this regardless of the submitted form fields. Students choosing “Can’t find your college?” submit the college name and college email for admin review. Their account is created with `pending` college verification and remains usable with the same student access while waiting. The submitted email is returned only through the admin-only users endpoint, never in the student profile or other public API responses, and is cleared after the admin approves or rejects the request.
+Student signup requires a college selection from `college-directory.tsv`. The public `GET /api/v1/auth/colleges` endpoint supplies the names and accepted domains to the signup form; the backend independently validates the selected college/domain pair. Kongu Engineering College uses the PDF-listed `@kongu.edu` domain. Students choosing “Can’t find your college?” submit the college name and college email for admin review. Their account is created with `pending` college verification and remains usable with the same student access while waiting. The submitted email is returned only through the admin-only users endpoint, never in the student profile or other public API responses, and is cleared after the admin approves or rejects the request.
 
 Admins can review these submissions in **Admin → All History → Users** (filter to Students). Check the submitted college name and email outside the app as needed, then choose **Approve** or **Reject**. Approval marks the college as verified; rejection leaves the student account active but marks the request rejected. Text entered at signup alone does not grant verified status or additional access.
+
+The PDF row for Emmanuel Matric Higher Secondary School ends with a dangling “and”; only its clearly printed `emmanueltenkasi.in` domain is included. Any additional domain for that college is omitted until confirmed.
 
 ## Notes on Legacy Demo Files
 
@@ -158,9 +161,16 @@ and npm run dev.
 If error
 ----------
 ```bash
-set -a                                                                                                                             ┃
-source .env                                                                                                                        ┃
-set +a                                                                                                                             ┃
-cd backend                                                                                                                         ┃
-mvn spring-boot:run                                                                                                                ┃
+set -a
+source .env
+set +a
+cd backend
+mvn spring-boot:run
 ```
+
+
+# to VIew
+----------
+ ```bash
+docker exec -it civicsolve-postgres psql -U civicsolve -d civicsolve
+ ```

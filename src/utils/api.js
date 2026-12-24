@@ -100,6 +100,7 @@ export const api = {
     apiRequest('/auth/login', { method: 'POST', body: { email, password, role }, auth: false }),
   signup: (payload) =>
     apiRequest('/auth/signup', { method: 'POST', body: payload, auth: false }),
+  listColleges: () => apiRequest('/auth/colleges', { auth: false }),
   me: () => apiRequest('/auth/me'),
 
   // Uploads
