@@ -148,3 +148,12 @@ TO run
 When you're ready to verify, copy .env.example to .env, run docker compose up -d, cd backend && mvn spring-boot:run,
 and npm run dev.
 
+If error
+----------
+```bash
+set -a                                                                                                                             ┃
+source .env                                                                                                                        ┃
+set +a                                                                                                                             ┃
+cd backend                                                                                                                         ┃
+mvn spring-boot:run                                                                                                                ┃
+```
