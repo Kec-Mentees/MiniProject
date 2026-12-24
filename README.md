@@ -1,4 +1,4 @@
-# CivicSolve
+# CivicSolve [Demo]
 
 CivicSolve is a demo civic problem-solving platform. Citizens can report local issues, administrators can review submissions, students can work on approved problems and upload solutions, and industry partners can suggest ideas and collaborate through chat.
 
