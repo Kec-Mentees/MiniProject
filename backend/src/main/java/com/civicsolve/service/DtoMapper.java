@@ -29,6 +29,8 @@ public class DtoMapper {
                 u.getDepartment(),
                 u.getCompanyName(),
                 u.getIndustryFields() == null ? List.of() : List.copyOf(u.getIndustryFields()),
+                u.getCollegeName(),
+                u.getCollegeVerificationStatus(),
                 u.isRemoved(),
                 u.getCreatedAt()
         );
@@ -44,6 +46,10 @@ public class DtoMapper {
                 u.getDepartment(),
                 u.getCompanyName(),
                 u.getIndustryFields() == null ? List.of() : List.copyOf(u.getIndustryFields()),
+                u.getCollegeName(),
+                u.getCollegeVerificationStatus(),
+                u.getCollegeRequestName(),
+                u.getCollegeRequestEmail(),
                 u.isRemoved(),
                 u.getCreatedAt()
         );

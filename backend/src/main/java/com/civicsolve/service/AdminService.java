@@ -148,6 +148,31 @@ public class AdminService {
     }
 
     @Transactional
+    public void reviewStudentCollege(String userId, CollegeReviewRequest req) {
+        UserEntity student = userRepository.findById(userId)
+                .orElseThrow(() -> ApiException.notFound("User not found"));
+        if (!DomainConstants.ROLE_STUDENT.equals(student.getRole())
+                || !DomainConstants.COLLEGE_STATUS_PENDING.equals(student.getCollegeVerificationStatus())) {
+            throw ApiException.conflict("This student has no pending college request");
+        }
+
+        String decision = TextValidation.trim(req.decision()).toLowerCase();
+        if (!"approve".equals(decision) && !"reject".equals(decision)) {
+            throw ApiException.badRequest("Choose approve or reject");
+        }
+
+        if ("approve".equals(decision)) {
+            student.setCollegeName(student.getCollegeRequestName());
+            student.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_VERIFIED);
+        } else {
+            student.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_REJECTED);
+        }
+        student.setCollegeRequestName(null);
+        student.setCollegeRequestEmail(null);
+        userRepository.save(student);
+    }
+
+    @Transactional
     public void removeUser(UserEntity admin, String userId) {
         UserEntity target = userRepository.findById(userId)
                 .orElseThrow(() -> ApiException.notFound("User not found"));

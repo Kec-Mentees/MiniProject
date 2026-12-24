@@ -109,6 +109,30 @@ public class AuthService {
                 throw ApiException.badRequest("Please select a valid department");
             }
             user.setDepartment(dept);
+            String college = TextValidation.trim(req.college());
+            if (DomainConstants.COLLEGE_KONGU.equals(college)) {
+                if (!email.toLowerCase().endsWith("@kongu.edu")) {
+                    throw ApiException.badRequest(
+                            "Use your Kongu Engineering College email ending in @kongu.edu");
+                }
+                user.setCollegeName(DomainConstants.COLLEGE_KONGU);
+                user.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_VERIFIED);
+            } else if (DomainConstants.COLLEGE_OTHER.equals(college)) {
+                String requestedCollegeName = TextValidation.trim(req.requestedCollegeName());
+                String requestedCollegeEmail = TextValidation.trim(req.requestedCollegeEmail()).toLowerCase();
+                if (requestedCollegeName.length() < 2 || requestedCollegeName.length() > 120
+                        || DomainConstants.COLLEGE_KONGU.equalsIgnoreCase(requestedCollegeName)) {
+                    throw ApiException.badRequest("Enter a valid college name");
+                }
+                if (!TextValidation.isValidEmail(requestedCollegeEmail)) {
+                    throw ApiException.badRequest("Enter a valid college email address");
+                }
+                user.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_PENDING);
+                user.setCollegeRequestName(requestedCollegeName);
+                user.setCollegeRequestEmail(requestedCollegeEmail);
+            } else {
+                throw ApiException.badRequest("Please select a valid college");
+            }
         } else if (DomainConstants.ROLE_INDUSTRY.equals(role)) {
             String company = TextValidation.trim(req.companyName());
             if (company.length() < 3 || company.length() > 120) {

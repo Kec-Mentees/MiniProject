@@ -29,7 +29,8 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 │       └── resources/
 │           ├── application.yml
 │           └── db/migration/
-│               └── V1__initial_schema.sql
+│               ├── V1__initial_schema.sql
+│               └── V2__student_college_verification.sql
 ├── src/                         # React + Vite frontend
 │   ├── utils/api.js             # Environment-configured REST API client
 │   ├── utils/cloudinary.js      # Cloudinary upload helper (unsigned or backend proxy)
@@ -135,7 +136,13 @@ If neither is configured:
 - **Collaborations & Chats**: `POST /collaborations`, `DELETE /collaborations`, `GET /chats`, `GET /chats/{chatId}`, `POST /chats/{chatId}/messages`
 - **Reports**: `GET /reports/mine`, `POST /reports`
 - **Uploads**: `GET /uploads/config`, `POST /uploads/photo`, `POST /uploads/project-file`
-- **Admin** (`ROLE_ADMIN`): `GET /admin/dashboard`, `GET /admin/problems`, `POST /admin/problems/{id}/verify`, `GET /admin/users`, `DELETE /admin/users/{id}`, `GET /admin/works`, `GET /admin/suggestions`, `GET /admin/collaborations`, `GET /admin/chats`, `GET /admin/projects`, `GET /admin/reports`, `PATCH /admin/reports/{id}`, `GET /admin/reviews`, `DELETE /admin/reviews/{id}`
+- **Admin** (`ROLE_ADMIN`): `GET /admin/dashboard`, `GET /admin/problems`, `POST /admin/problems/{id}/verify`, `GET /admin/users`, `PATCH /admin/users/{id}/college-review`, `DELETE /admin/users/{id}`, `GET /admin/works`, `GET /admin/suggestions`, `GET /admin/collaborations`, `GET /admin/chats`, `GET /admin/projects`, `GET /admin/reports`, `PATCH /admin/reports/{id}`, `GET /admin/reviews`, `DELETE /admin/reviews/{id}`
+
+### Student college verification
+
+Student signup requires a college selection. Kongu Engineering College students must use an account email ending in `@kongu.edu`; the backend enforces this regardless of the submitted form fields. Students choosing “Can’t find your college?” submit the college name and college email for admin review. Their account is created with `pending` college verification and remains usable with the same student access while waiting. The submitted email is returned only through the admin-only users endpoint, never in the student profile or other public API responses, and is cleared after the admin approves or rejects the request.
+
+Admins can review these submissions in **Admin → All History → Users** (filter to Students). Check the submitted college name and email outside the app as needed, then choose **Approve** or **Reject**. Approval marks the college as verified; rejection leaves the student account active but marks the request rejected. Text entered at signup alone does not grant verified status or additional access.
 
 ## Notes on Legacy Demo Files
 

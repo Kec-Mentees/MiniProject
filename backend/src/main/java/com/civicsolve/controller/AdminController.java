@@ -50,6 +50,15 @@ public class AdminController {
         return adminService.listUsers(role, search);
     }
 
+    @PatchMapping("/users/{id}/college-review")
+    public ResponseEntity<Void> reviewStudentCollege(
+            @PathVariable String id,
+            @Valid @RequestBody CollegeReviewRequest request
+    ) {
+        adminService.reviewStudentCollege(id, request);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/users/{id}")
     public ResponseEntity<Void> removeUser(@PathVariable String id) {
         adminService.removeUser(currentUserService.requireUser(), id);

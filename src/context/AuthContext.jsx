@@ -71,6 +71,15 @@ export function AuthProvider({ children }) {
         companyName: formData.role === ROLES.INDUSTRY ? formData.companyName : undefined,
         industryFields:
           formData.role === ROLES.INDUSTRY ? formData.industryFields || [] : undefined,
+        college: formData.role === ROLES.STUDENT ? formData.college : undefined,
+        requestedCollegeName:
+          formData.role === ROLES.STUDENT && formData.college === '__other__'
+            ? formData.requestedCollegeName
+            : undefined,
+        requestedCollegeEmail:
+          formData.role === ROLES.STUDENT && formData.college === '__other__'
+            ? formData.requestedCollegeEmail
+            : undefined,
       };
       const res = await api.signup(payload);
       setAccessToken(res.accessToken);

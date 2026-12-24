@@ -32,6 +32,7 @@ export default function Signup() {
     control,
     watch,
     handleSubmit,
+    trigger,
     formState: { errors, touchedFields, isValid, isSubmitting },
   } = useForm({
     mode: 'all',
@@ -41,6 +42,9 @@ export default function Signup() {
       email: '',
       phone: '',
       department: '',
+      college: '',
+      requestedCollegeName: '',
+      requestedCollegeEmail: '',
       companyName: '',
       industryFields: [],
       password: '',
@@ -50,6 +54,7 @@ export default function Signup() {
   });
 
   const selectedRole = watch('role');
+  const selectedCollege = watch('college');
   const passwordValue = watch('password');
 
   const onSubmit = async (data) => {
@@ -59,7 +64,12 @@ export default function Signup() {
       setServerError(result.error || 'Could not create account');
       return;
     }
-    showToast('Account created successfully!', 'success');
+    showToast(
+      result.user.collegeVerificationStatus === 'pending'
+        ? 'Account created. Your college details are awaiting admin review; you can use your student account meanwhile.'
+        : 'Account created successfully!',
+      'success'
+    );
     navigate(getRoleHomePath(result.user.role), { replace: true });
   };
 
@@ -144,6 +154,13 @@ export default function Signup() {
                   const clean = trimText(val).toLowerCase();
                   if (!clean) return 'Email is required';
                   if (!isValidEmail(clean)) return 'Enter a valid email';
+                  if (
+                    selectedRole === ROLES.STUDENT &&
+                    selectedCollege === 'Kongu Engineering College' &&
+                    !clean.endsWith('@kongu.edu')
+                  ) {
+                    return 'Use your Kongu Engineering College email ending in @kongu.edu';
+                  }
                   return true;
                 },
               })}
@@ -183,6 +200,92 @@ export default function Signup() {
 
           {/* Student Department */}
           {selectedRole === ROLES.STUDENT && (
+            <>
+            <div>
+              <label htmlFor="signup-college" className="block text-sm font-semibold text-slate-700 mb-1">
+                College <span className="text-red-500">*</span>
+              </label>
+              <select
+                id="signup-college"
+                {...register('college', {
+                  validate: (value) =>
+                    Boolean(value) || 'Please select your college',
+                  onChange: () => {
+                    void trigger('email');
+                  },
+                })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              >
+                <option value="">Select college</option>
+                <option value="Kongu Engineering College">Kongu Engineering College</option>
+                <option value="__other__">Can&apos;t find your college?</option>
+              </select>
+              {touchedFields.college && errors.college && (
+                <p className="mt-1 text-xs text-red-600">{errors.college.message}</p>
+              )}
+            </div>
+
+            {selectedCollege === 'Kongu Engineering College' && (
+              <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+                Students selecting Kongu Engineering College must register with an email ending in
+                {' '}<strong>@kongu.edu</strong>.
+              </p>
+            )}
+
+            {selectedCollege === '__other__' && (
+              <>
+                <div>
+                  <label htmlFor="signup-college-name" className="block text-sm font-semibold text-slate-700 mb-1">
+                    College Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="signup-college-name"
+                    type="text"
+                    maxLength={120}
+                    {...register('requestedCollegeName', {
+                      validate: (value) => {
+                        if (selectedCollege !== '__other__') return true;
+                        const clean = trimText(value);
+                        return (clean.length >= 2 && clean.length <= 120) ||
+                          'Enter a college name between 2 and 120 characters';
+                      },
+                    })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  />
+                  {touchedFields.requestedCollegeName && errors.requestedCollegeName && (
+                    <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeName.message}</p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="signup-college-email" className="block text-sm font-semibold text-slate-700 mb-1">
+                    College Email Address <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="signup-college-email"
+                    type="email"
+                    maxLength={254}
+                    autoComplete="email"
+                    {...register('requestedCollegeEmail', {
+                      validate: (value) => {
+                        if (selectedCollege !== '__other__') return true;
+                        const clean = trimText(value);
+                        if (!clean) return 'College email is required';
+                        return isValidEmail(clean) || 'Enter a valid college email';
+                      },
+                    })}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  />
+                  {touchedFields.requestedCollegeEmail && errors.requestedCollegeEmail && (
+                    <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeEmail.message}</p>
+                  )}
+                </div>
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  Your college details will be reviewed by an administrator. Your student account
+                  remains usable while you wait; submitting these details does not verify your college.
+                </p>
+              </>
+            )}
+
             <div>
               <label htmlFor="signup-dept" className="block text-sm font-semibold text-slate-700 mb-1">
                 Department <span className="text-red-500">*</span>
@@ -206,6 +309,7 @@ export default function Signup() {
                 <p className="mt-1 text-xs text-red-600">{errors.department.message}</p>
               )}
             </div>
+            </>
           )}
 
           {/* Industry Fields */}

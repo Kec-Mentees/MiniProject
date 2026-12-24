@@ -12,6 +12,13 @@ public final class DomainConstants {
     public static final String ROLE_STUDENT = "student";
     public static final String ROLE_INDUSTRY = "industry";
 
+    public static final String COLLEGE_KONGU = "Kongu Engineering College";
+    public static final String COLLEGE_OTHER = "__other__";
+    public static final String COLLEGE_STATUS_NOT_REQUIRED = "not_required";
+    public static final String COLLEGE_STATUS_PENDING = "pending";
+    public static final String COLLEGE_STATUS_VERIFIED = "verified";
+    public static final String COLLEGE_STATUS_REJECTED = "rejected";
+
     public static final String STATUS_PENDING = "Pending";
     public static final String STATUS_APPROVED = "Approved";
     public static final String STATUS_REJECTED = "Rejected";

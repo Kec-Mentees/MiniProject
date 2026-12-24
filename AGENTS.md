@@ -19,6 +19,7 @@
 - Use PostgreSQL and Flyway migrations for all schema changes. Keep credentials and environment-specific settings out of source control; keep `.env.example` in sync with placeholders only.
 - Enforce constraints and relationships in PostgreSQL migrations as well as API validation. Always use BCrypt password hashing and server-side role-based authorization (plus active-user checks for soft-removed accounts).
 - Expose versioned `/api/v1` REST endpoints, validate inputs at the API boundary, return consistent error responses via `GlobalExceptionHandler`, and avoid leaking secrets or sensitive user fields (e.g., citizen email/phone outside admin endpoints).
+- Student college verification is enforced in the backend: Kongu Engineering College requires an `@kongu.edu` account email, while unlisted-college submissions remain pending until an admin reviews them. Keep submitted college name/email out of user profile and public DTOs; expose them only through admin-authorized flows, do not log them, and clear the review details when a decision is recorded. Pending or self-submitted details must not grant extra access.
 - Do not put backend secrets in `VITE_` variables.
 - Preserve existing user-facing workflows where practical, and call out any security or behavior trade-offs when changing auth or storage.
 - Do not add or run tests unless the user asks to test or verify the implementation.

@@ -168,6 +168,11 @@ export const api = {
       body: payload,
     }),
   adminListUsers: (params) => apiRequest(`/admin/users${buildQuery(params)}`),
+  adminReviewCollege: (userId, decision) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/college-review`, {
+      method: 'PATCH',
+      body: { decision },
+    }),
   adminRemoveUser: (userId) =>
     apiRequest(`/admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
   adminListWorks: (params) => apiRequest(`/admin/works${buildQuery(params)}`),

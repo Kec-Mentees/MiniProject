@@ -43,7 +43,10 @@ public final class Dtos {
             @NotBlank(message = "Password is required") String password,
             String department,
             String companyName,
-            List<String> industryFields
+            List<String> industryFields,
+            String college,
+            String requestedCollegeName,
+            String requestedCollegeEmail
     ) {}
 
     public record UserProfileDto(
@@ -55,6 +58,8 @@ public final class Dtos {
             String department,
             String companyName,
             List<String> industryFields,
+            String collegeName,
+            String collegeVerificationStatus,
             boolean removed,
             Instant createdAt
     ) {}
@@ -75,8 +80,16 @@ public final class Dtos {
             String department,
             String companyName,
             List<String> industryFields,
+            String collegeName,
+            String collegeVerificationStatus,
+            String collegeRequestName,
+            String collegeRequestEmail,
             boolean removed,
             Instant createdAt
+    ) {}
+
+    public record CollegeReviewRequest(
+            @NotBlank(message = "Review decision is required") String decision
     ) {}
 
     // --- Problems ---

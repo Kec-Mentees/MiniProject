@@ -41,6 +41,18 @@ public class UserEntity {
     @Column(name = "company_name", length = 120)
     private String companyName;
 
+    @Column(name = "college_name", length = 120)
+    private String collegeName;
+
+    @Column(name = "college_verification_status", nullable = false, length = 20)
+    private String collegeVerificationStatus = "not_required";
+
+    @Column(name = "college_request_name", length = 120)
+    private String collegeRequestName;
+
+    @Column(name = "college_request_email", length = 254)
+    private String collegeRequestEmail;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "industry_fields", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "category", nullable = false, length = 60)
@@ -78,6 +90,20 @@ public class UserEntity {
 
     public String getCompanyName() { return companyName; }
     public void setCompanyName(String companyName) { this.companyName = companyName; }
+
+    public String getCollegeName() { return collegeName; }
+    public void setCollegeName(String collegeName) { this.collegeName = collegeName; }
+
+    public String getCollegeVerificationStatus() { return collegeVerificationStatus; }
+    public void setCollegeVerificationStatus(String collegeVerificationStatus) {
+        this.collegeVerificationStatus = collegeVerificationStatus;
+    }
+
+    public String getCollegeRequestName() { return collegeRequestName; }
+    public void setCollegeRequestName(String collegeRequestName) { this.collegeRequestName = collegeRequestName; }
+
+    public String getCollegeRequestEmail() { return collegeRequestEmail; }
+    public void setCollegeRequestEmail(String collegeRequestEmail) { this.collegeRequestEmail = collegeRequestEmail; }
 
     public List<String> getIndustryFields() { return industryFields; }
     public void setIndustryFields(List<String> industryFields) { this.industryFields = industryFields; }

@@ -129,6 +129,19 @@ export default function AllHistory() {
     }
   };
 
+  const handleCollegeReview = async (student, decision) => {
+    try {
+      await api.adminReviewCollege(student.id, decision);
+      showToast(
+        decision === 'approve' ? 'College request approved' : 'College request rejected',
+        'success'
+      );
+      await loadActiveTab();
+    } catch (err) {
+      showToast(err.message || 'Could not review college request', 'error');
+    }
+  };
+
   const handleOpenReport = (rep) => {
     setSelectedReport(rep);
     setAdminNoteInput(rep.adminNote || '');
@@ -346,7 +359,44 @@ export default function AllHistory() {
                               <div className="text-slate-400">{u.phone}</div>
                             </td>
                             <td className="py-3 px-4 text-xs text-slate-600">
-                              {u.role === ROLES.STUDENT && `Dept: ${u.department}`}
+                              {u.role === ROLES.STUDENT && (
+                                <div className="space-y-1">
+                                  <div>Dept: {u.department}</div>
+                                  <div>
+                                    College: {u.collegeName || u.collegeRequestName || 'Not provided'}
+                                    {' · '}
+                                    {u.collegeVerificationStatus === 'verified'
+                                      ? 'Verified'
+                                      : u.collegeVerificationStatus === 'pending'
+                                        ? 'Pending review'
+                                        : u.collegeVerificationStatus === 'rejected'
+                                          ? 'Request rejected'
+                                          : 'Not verified'}
+                                  </div>
+                                  {u.collegeVerificationStatus === 'pending' && (
+                                    <div className="rounded-lg bg-amber-50 p-2 text-amber-900">
+                                      <div>Submitted college: {u.collegeRequestName}</div>
+                                      <div>College email: {u.collegeRequestEmail}</div>
+                                      <div className="mt-2 flex gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCollegeReview(u, 'approve')}
+                                          className="rounded-md bg-green-700 px-2 py-1 font-semibold text-white hover:bg-green-800"
+                                        >
+                                          Approve
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCollegeReview(u, 'reject')}
+                                          className="rounded-md border border-red-300 bg-white px-2 py-1 font-semibold text-red-700 hover:bg-red-50"
+                                        >
+                                          Reject
+                                        </button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                               {u.role === ROLES.INDUSTRY &&
                                 `${u.companyName} (${(u.industryFields || []).join(', ')})`}
                               {u.role === ROLES.CITIZEN && 'Community Reporter'}
