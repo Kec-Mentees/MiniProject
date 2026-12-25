@@ -95,6 +95,155 @@ export default function Signup() {
     navigate(getRoleHomePath(result.user.role), { replace: true });
   };
 
+  const nameField = (
+    <div>
+      <label htmlFor="signup-name" className="block text-sm font-semibold text-slate-700 mb-1">
+        Full Name <span className="text-red-500">*</span>
+      </label>
+      <input
+        id="signup-name"
+        type="text"
+        placeholder="e.g. Ananya Rao"
+        {...register('name', {
+          validate: (val) => {
+            const trimmed = trimText(val);
+            if (!trimmed) return 'Name is required';
+            if (!isValidName(trimmed)) {
+              return 'Name must be 3–50 characters (letters, spaces, and dots only)';
+            }
+            return true;
+          },
+        })}
+        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+      />
+      {touchedFields.name && errors.name && (
+        <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>
+      )}
+    </div>
+  );
+
+  const collegeField = (
+    <div>
+      <label htmlFor="signup-college" className="block text-sm font-semibold text-slate-700 mb-1">
+        College <span className="text-red-500">*</span>
+      </label>
+      <select
+        id="signup-college"
+        {...register('college', {
+          validate: (value) =>
+            selectedRole !== ROLES.STUDENT || Boolean(value) || 'Please select your college',
+          deps: 'email',
+        })}
+        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+      >
+        <option value="">
+          {collegeListLoading ? 'Loading colleges...' : 'Select college'}
+        </option>
+        {collegeOptions.map((option) => (
+          <option key={option.name} value={option.name}>{option.name}</option>
+        ))}
+        <option value={OTHER_COLLEGE}>Can&apos;t find your college?</option>
+      </select>
+      {touchedFields.college && errors.college && (
+        <p className="mt-1 text-xs text-red-600">{errors.college.message}</p>
+      )}
+      {collegeListError && (
+        <p role="alert" className="mt-1 text-xs text-red-600">
+          College list unavailable: {collegeListError}
+        </p>
+      )}
+      {selectedCollegeOption && (
+        <p className="mt-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+          Use an email ending in{' '}
+          <strong>
+            {selectedCollegeOption.emailDomains.map((domain) => `@${domain}`).join(' or ')}
+          </strong>{' '}
+          for {selectedCollegeOption.name}.
+        </p>
+      )}
+    </div>
+  );
+
+  const departmentField = (
+    <div>
+      <label htmlFor="signup-dept" className="block text-sm font-semibold text-slate-700 mb-1">
+        Department <span className="text-red-500">*</span>
+      </label>
+      <select
+        id="signup-dept"
+        {...register('department', {
+          validate: (val) =>
+            selectedRole !== ROLES.STUDENT || Boolean(val) || 'Department is required',
+        })}
+        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+      >
+        <option value="">Select department</option>
+        {DEPARTMENTS.map((dept) => (
+          <option key={dept} value={dept}>
+            {dept}
+          </option>
+        ))}
+      </select>
+      {touchedFields.department && errors.department && (
+        <p className="mt-1 text-xs text-red-600">{errors.department.message}</p>
+      )}
+    </div>
+  );
+
+  const collegeRequestFields = selectedCollege === OTHER_COLLEGE && (
+    <>
+      <div>
+        <label htmlFor="signup-college-name" className="block text-sm font-semibold text-slate-700 mb-1">
+          College Name <span className="text-red-500">*</span>
+        </label>
+        <input
+          id="signup-college-name"
+          type="text"
+          maxLength={120}
+          {...register('requestedCollegeName', {
+            validate: (value) => {
+              if (selectedCollege !== OTHER_COLLEGE) return true;
+              const clean = trimText(value);
+              return (clean.length >= 2 && clean.length <= 120) ||
+                'Enter a college name between 2 and 120 characters';
+            },
+          })}
+          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+        />
+        {touchedFields.requestedCollegeName && errors.requestedCollegeName && (
+          <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeName.message}</p>
+        )}
+      </div>
+      <div>
+        <label htmlFor="signup-college-email" className="block text-sm font-semibold text-slate-700 mb-1">
+          College Email Address <span className="text-red-500">*</span>
+        </label>
+        <input
+          id="signup-college-email"
+          type="email"
+          maxLength={254}
+          autoComplete="email"
+          {...register('requestedCollegeEmail', {
+            validate: (value) => {
+              if (selectedCollege !== OTHER_COLLEGE) return true;
+              const clean = trimText(value);
+              if (!clean) return 'College email is required';
+              return isValidEmail(clean) || 'Enter a valid college email';
+            },
+          })}
+          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+        />
+        {touchedFields.requestedCollegeEmail && errors.requestedCollegeEmail && (
+          <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeEmail.message}</p>
+        )}
+      </div>
+      <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+        Your college details will be reviewed by an administrator. Your student account remains
+        usable while you wait; submitting these details does not verify your college.
+      </p>
+    </>
+  );
+
   return (
     <div className="min-h-[85vh] flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
@@ -136,29 +285,35 @@ export default function Signup() {
             )}
           </div>
 
-          {/* Name */}
+          {nameField}
+
+          {selectedRole === ROLES.STUDENT && collegeField}
+          {selectedRole === ROLES.STUDENT && departmentField}
+
+          {/* Phone */}
           <div>
-            <label htmlFor="signup-name" className="block text-sm font-semibold text-slate-700 mb-1">
-              Full Name <span className="text-red-500">*</span>
+            <label htmlFor="signup-phone" className="block text-sm font-semibold text-slate-700 mb-1">
+              Phone Number <span className="text-red-500">*</span>
             </label>
             <input
-              id="signup-name"
-              type="text"
-              placeholder="e.g. Ananya Rao"
-              {...register('name', {
+              id="signup-phone"
+              type="tel"
+              maxLength={10}
+              placeholder="10-digit mobile number (starts with 6–9)"
+              {...register('phone', {
                 validate: (val) => {
-                  const trimmed = trimText(val);
-                  if (!trimmed) return 'Name is required';
-                  if (!isValidName(trimmed)) {
-                    return 'Name must be 3–50 characters (letters, spaces, and dots only)';
+                  const clean = trimText(val);
+                  if (!clean) return 'Phone number is required';
+                  if (!isValidPhone(clean)) {
+                    return 'Phone must be 10 digits starting with 6, 7, 8, or 9';
                   }
                   return true;
                 },
               })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
-            {touchedFields.name && errors.name && (
-              <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>
+            {touchedFields.phone && errors.phone && (
+              <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>
             )}
           </div>
 
@@ -202,156 +357,7 @@ export default function Signup() {
             )}
           </div>
 
-          {/* Phone */}
-          <div>
-            <label htmlFor="signup-phone" className="block text-sm font-semibold text-slate-700 mb-1">
-              Phone Number <span className="text-red-500">*</span>
-            </label>
-            <input
-              id="signup-phone"
-              type="tel"
-              maxLength={10}
-              placeholder="10-digit mobile number (starts with 6–9)"
-              {...register('phone', {
-                validate: (val) => {
-                  const clean = trimText(val);
-                  if (!clean) return 'Phone number is required';
-                  if (!isValidPhone(clean)) {
-                    return 'Phone must be 10 digits starting with 6, 7, 8, or 9';
-                  }
-                  return true;
-                },
-              })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-            />
-            {touchedFields.phone && errors.phone && (
-              <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>
-            )}
-          </div>
-
-          {/* Student Department */}
-          {selectedRole === ROLES.STUDENT && (
-            <>
-            <div>
-              <label htmlFor="signup-college" className="block text-sm font-semibold text-slate-700 mb-1">
-                College <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="signup-college"
-                {...register('college', {
-                  validate: (value) =>
-                    Boolean(value) || 'Please select your college',
-                  deps: 'email',
-                })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              >
-                <option value="">
-                  {collegeListLoading ? 'Loading colleges...' : 'Select college'}
-                </option>
-                {collegeOptions.map((option) => (
-                  <option key={option.name} value={option.name}>{option.name}</option>
-                ))}
-                <option value={OTHER_COLLEGE}>Can&apos;t find your college?</option>
-              </select>
-              {touchedFields.college && errors.college && (
-                <p className="mt-1 text-xs text-red-600">{errors.college.message}</p>
-              )}
-              {collegeListError && (
-                <p role="alert" className="mt-1 text-xs text-red-600">
-                  College list unavailable: {collegeListError}
-                </p>
-              )}
-            </div>
-
-            {selectedCollegeOption && (
-              <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
-                Use an email ending in{' '}
-                <strong>
-                  {selectedCollegeOption.emailDomains.map((domain) => `@${domain}`).join(' or ')}
-                </strong>{' '}
-                for {selectedCollegeOption.name}.
-              </p>
-            )}
-
-            {selectedCollege === OTHER_COLLEGE && (
-              <>
-                <div>
-                  <label htmlFor="signup-college-name" className="block text-sm font-semibold text-slate-700 mb-1">
-                    College Name <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="signup-college-name"
-                    type="text"
-                    maxLength={120}
-                    {...register('requestedCollegeName', {
-                      validate: (value) => {
-                        if (selectedCollege !== OTHER_COLLEGE) return true;
-                        const clean = trimText(value);
-                        return (clean.length >= 2 && clean.length <= 120) ||
-                          'Enter a college name between 2 and 120 characters';
-                      },
-                    })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                  {touchedFields.requestedCollegeName && errors.requestedCollegeName && (
-                    <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeName.message}</p>
-                  )}
-                </div>
-                <div>
-                  <label htmlFor="signup-college-email" className="block text-sm font-semibold text-slate-700 mb-1">
-                    College Email Address <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="signup-college-email"
-                    type="email"
-                    maxLength={254}
-                    autoComplete="email"
-                    {...register('requestedCollegeEmail', {
-                      validate: (value) => {
-                        if (selectedCollege !== OTHER_COLLEGE) return true;
-                        const clean = trimText(value);
-                        if (!clean) return 'College email is required';
-                        return isValidEmail(clean) || 'Enter a valid college email';
-                      },
-                    })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-                  />
-                  {touchedFields.requestedCollegeEmail && errors.requestedCollegeEmail && (
-                    <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeEmail.message}</p>
-                  )}
-                </div>
-                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  Your college details will be reviewed by an administrator. Your student account
-                  remains usable while you wait; submitting these details does not verify your college.
-                </p>
-              </>
-            )}
-
-            <div>
-              <label htmlFor="signup-dept" className="block text-sm font-semibold text-slate-700 mb-1">
-                Department <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="signup-dept"
-                {...register('department', {
-                  validate: (val) =>
-                    selectedRole !== ROLES.STUDENT || Boolean(val) || 'Department is required',
-                })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
-              >
-                <option value="">Select department</option>
-                {DEPARTMENTS.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-              </select>
-              {touchedFields.department && errors.department && (
-                <p className="mt-1 text-xs text-red-600">{errors.department.message}</p>
-              )}
-            </div>
-            </>
-          )}
+          {selectedRole === ROLES.STUDENT && collegeRequestFields}
 
           {/* Industry Fields */}
           {selectedRole === ROLES.INDUSTRY && (
