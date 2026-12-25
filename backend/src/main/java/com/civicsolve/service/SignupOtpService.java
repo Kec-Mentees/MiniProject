@@ -8,6 +8,7 @@ import com.civicsolve.exception.ApiException;
 import com.civicsolve.model.SignupOtpChallengeEntity;
 import com.civicsolve.repository.SignupOtpChallengeRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import jakarta.mail.MessagingException;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.GeneralSecurityException;
@@ -41,6 +43,8 @@ public class SignupOtpService {
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
+    private final Resource signupVerificationHtmlTemplate;
+    private final Resource signupVerificationTextTemplate;
     private final String otpHashSecret;
     private final String mailHost;
     private final String mailUsername;
@@ -57,6 +61,8 @@ public class SignupOtpService {
             AuthService authService,
             PasswordEncoder passwordEncoder,
             JavaMailSender mailSender,
+            @Value("classpath:templates/signup-verification-email.html") Resource signupVerificationHtmlTemplate,
+            @Value("classpath:templates/signup-verification-email.txt") Resource signupVerificationTextTemplate,
             @Value("${app.signup-otp.hash-secret:}") String otpHashSecret,
             @Value("${MAIL_HOST:}") String mailHost,
             @Value("${MAIL_USERNAME:}") String mailUsername,
@@ -72,6 +78,8 @@ public class SignupOtpService {
         this.authService = authService;
         this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
+        this.signupVerificationHtmlTemplate = signupVerificationHtmlTemplate;
+        this.signupVerificationTextTemplate = signupVerificationTextTemplate;
         this.otpHashSecret = otpHashSecret;
         this.mailHost = mailHost;
         this.mailUsername = mailUsername;
@@ -240,16 +248,29 @@ public class SignupOtpService {
 
     private void sendEmail(String email, String code) {
         try {
-            MimeMessageHelper message = new MimeMessageHelper(mailSender.createMimeMessage(), false, "UTF-8");
+            MimeMessageHelper message = new MimeMessageHelper(mailSender.createMimeMessage(), true, "UTF-8");
             message.setFrom(mailFrom);
             message.setTo(email);
             message.setSubject("Your CivicSolve signup verification code");
+            String expiryMinutes = String.valueOf(Math.max(1, expirationSeconds / 60));
             message.setText(
-                    "Your CivicSolve verification code is " + code + ". It expires in "
-                            + Math.max(1, expirationSeconds / 60) + " minutes. If you did not request this code, you can ignore this email.");
+                    renderTemplate(signupVerificationTextTemplate, code, expiryMinutes),
+                    renderTemplate(signupVerificationHtmlTemplate, code, expiryMinutes)
+            );
             mailSender.send(message.getMimeMessage());
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not load signup verification email templates", e);
         } catch (MailException | MessagingException e) {
             throw ApiException.unavailable("Unable to send the verification email. Please try again later.");
+        }
+    }
+
+    private String renderTemplate(Resource template, String code, String expiryMinutes) throws IOException {
+        try (var input = template.getInputStream()) {
+            String content = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            return content
+                    .replace("{{OTP}}", code)
+                    .replace("{{EXPIRY_MINUTES}}", expiryMinutes);
         }
     }
 

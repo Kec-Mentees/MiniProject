@@ -1,0 +1,13 @@
+CivicSolve
+
+Verify your email address
+
+You're almost there! Use the verification code below to complete your CivicSolve account registration.
+
+Verification code: {{OTP}}
+
+This code expires in {{EXPIRY_MINUTES}} minutes.
+
+If you didn't create a CivicSolve account, you can safely ignore this email.
+
+CivicSolve – Making civic participation simpler.
