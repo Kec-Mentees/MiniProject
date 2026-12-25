@@ -89,7 +89,7 @@ export default function Login() {
               placeholder="you@example.com"
               {...register('email', {
                 required: 'Email is required',
-                validate: (val) => isValidEmail(val) || 'Enter a valid email',
+                validate: (val) => isValidEmail(val) || 'Enter a valid email address.',
               })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />

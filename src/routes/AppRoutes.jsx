@@ -1,38 +1,76 @@
+import { Component, lazy, Suspense } from 'react';
 import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom';
 import { ROLES } from '../data/constants';
 import Navbar from '../components/Navbar';
 import Chatbot from '../components/Chatbot';
 import ProtectedRoute from '../components/ProtectedRoute';
 
-// Pages
-import Home from '../pages/Home';
-import Guidelines from '../pages/Guidelines';
-import PublicProblems from '../pages/PublicProblems';
-import ProblemDetail from '../pages/ProblemDetail';
-import NotFound from '../pages/NotFound';
-import Login from '../pages/auth/Login';
-import Signup from '../pages/auth/Signup';
-import SubmitProblem from '../pages/citizen/SubmitProblem';
-import MyProblems from '../pages/citizen/MyProblems';
-import AdminDashboard from '../pages/admin/AdminDashboard';
-import VerifyProblems from '../pages/admin/VerifyProblems';
-import AllHistory from '../pages/admin/AllHistory';
-import ViewProjects from '../pages/admin/ViewProjects';
-import StudentBrowseProblems from '../pages/student/BrowseProblems';
-import MyWork from '../pages/student/MyWork';
-import UploadProject from '../pages/student/UploadProject';
-import StudentChats from '../pages/student/Chats';
-import IndustryBrowseProblems from '../pages/industry/BrowseProblems';
-import Suggestions from '../pages/industry/Suggestions';
-import MySuggestions from '../pages/industry/MySuggestions';
-import IndustryChats from '../pages/industry/Chats';
+const Home = lazy(() => import('../pages/Home'));
+const Guidelines = lazy(() => import('../pages/Guidelines'));
+const PublicProblems = lazy(() => import('../pages/PublicProblems'));
+const ProblemDetail = lazy(() => import('../pages/ProblemDetail'));
+const NotFound = lazy(() => import('../pages/NotFound'));
+const Login = lazy(() => import('../pages/auth/Login'));
+const Signup = lazy(() => import('../pages/auth/Signup'));
+const SubmitProblem = lazy(() => import('../pages/citizen/SubmitProblem'));
+const MyProblems = lazy(() => import('../pages/citizen/MyProblems'));
+const AdminDashboard = lazy(() => import('../pages/admin/AdminDashboard'));
+const VerifyProblems = lazy(() => import('../pages/admin/VerifyProblems'));
+const AllHistory = lazy(() => import('../pages/admin/AllHistory'));
+const ViewProjects = lazy(() => import('../pages/admin/ViewProjects'));
+const StudentBrowseProblems = lazy(() => import('../pages/student/BrowseProblems'));
+const MyWork = lazy(() => import('../pages/student/MyWork'));
+const UploadProject = lazy(() => import('../pages/student/UploadProject'));
+const StudentChats = lazy(() => import('../pages/student/Chats'));
+const IndustryBrowseProblems = lazy(() => import('../pages/industry/BrowseProblems'));
+const Suggestions = lazy(() => import('../pages/industry/Suggestions'));
+const MySuggestions = lazy(() => import('../pages/industry/MySuggestions'));
+const IndustryChats = lazy(() => import('../pages/industry/Chats'));
+
+class RouteErrorBoundary extends Component {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main role="alert" className="flex-1 max-w-3xl mx-auto px-4 py-16 text-center">
+          <h1 className="text-xl font-bold text-slate-900">This page could not be loaded</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            Check your connection, then reload the page to try again.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#2563EB] hover:bg-blue-700"
+          >
+            Reload page
+          </button>
+        </main>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 function AppShell() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <Navbar />
       <div className="flex-1">
-        <Outlet />
+        <Suspense
+          fallback={
+            <div role="status" aria-live="polite" className="max-w-3xl mx-auto px-4 py-16 text-center text-sm text-slate-500">
+              Loading page...
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </div>
       <footer className="border-t border-slate-200 bg-white py-5 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
@@ -183,5 +221,9 @@ const router = createBrowserRouter([
 ]);
 
 export default function AppRoutes() {
-  return <RouterProvider router={router} />;
+  return (
+    <RouteErrorBoundary>
+      <RouterProvider router={router} />
+    </RouteErrorBoundary>
+  );
 }

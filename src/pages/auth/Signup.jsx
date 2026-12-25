@@ -54,7 +54,7 @@ export default function Signup() {
     control,
     watch,
     handleSubmit,
-    formState: { errors, touchedFields, isValid, isSubmitting },
+    formState: { errors, touchedFields, isSubmitted, isSubmitting },
   } = useForm({
     mode: 'all',
     defaultValues: {
@@ -78,6 +78,7 @@ export default function Signup() {
   const selectedCollege = watch('college');
   const selectedCollegeOption = collegeOptions.find((option) => option.name === selectedCollege);
   const passwordValue = watch('password');
+  const fieldHasError = (field) => touchedFields[field] || isSubmitted;
 
   const onSubmit = async (data) => {
     setServerError('');
@@ -107,7 +108,7 @@ export default function Signup() {
         {...register('name', {
           validate: (val) => {
             const trimmed = trimText(val);
-            if (!trimmed) return 'Name is required';
+            if (!trimmed) return 'Name is required.';
             if (!isValidName(trimmed)) {
               return 'Name must be 3–50 characters (letters, spaces, and dots only)';
             }
@@ -116,7 +117,7 @@ export default function Signup() {
         })}
         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
       />
-      {touchedFields.name && errors.name && (
+      {fieldHasError('name') && errors.name && (
         <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>
       )}
     </div>
@@ -144,7 +145,7 @@ export default function Signup() {
         ))}
         <option value={OTHER_COLLEGE}>Can&apos;t find your college?</option>
       </select>
-      {touchedFields.college && errors.college && (
+      {fieldHasError('college') && errors.college && (
         <p className="mt-1 text-xs text-red-600">{errors.college.message}</p>
       )}
       {collegeListError && (
@@ -184,7 +185,7 @@ export default function Signup() {
           </option>
         ))}
       </select>
-      {touchedFields.department && errors.department && (
+      {fieldHasError('department') && errors.department && (
         <p className="mt-1 text-xs text-red-600">{errors.department.message}</p>
       )}
     </div>
@@ -204,13 +205,14 @@ export default function Signup() {
             validate: (value) => {
               if (selectedCollege !== OTHER_COLLEGE) return true;
               const clean = trimText(value);
+              if (!clean) return 'College name is required';
               return (clean.length >= 2 && clean.length <= 120) ||
-                'Enter a college name between 2 and 120 characters';
+                'College name must be between 2 and 120 characters';
             },
           })}
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
         />
-        {touchedFields.requestedCollegeName && errors.requestedCollegeName && (
+        {fieldHasError('requestedCollegeName') && errors.requestedCollegeName && (
           <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeName.message}</p>
         )}
       </div>
@@ -233,7 +235,7 @@ export default function Signup() {
           })}
           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
         />
-        {touchedFields.requestedCollegeEmail && errors.requestedCollegeEmail && (
+        {fieldHasError('requestedCollegeEmail') && errors.requestedCollegeEmail && (
           <p className="mt-1 text-xs text-red-600">{errors.requestedCollegeEmail.message}</p>
         )}
       </div>
@@ -280,7 +282,7 @@ export default function Signup() {
                 </option>
               ))}
             </select>
-            {touchedFields.role && errors.role && (
+            {fieldHasError('role') && errors.role && (
               <p className="mt-1 text-xs text-red-600">{errors.role.message}</p>
             )}
           </div>
@@ -312,7 +314,7 @@ export default function Signup() {
               })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
-            {touchedFields.phone && errors.phone && (
+            {fieldHasError('phone') && errors.phone && (
               <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>
             )}
           </div>
@@ -330,7 +332,7 @@ export default function Signup() {
                 validate: (val) => {
                   const clean = trimText(val).toLowerCase();
                   if (!clean) return 'Email is required';
-                  if (!isValidEmail(clean)) return 'Enter a valid email';
+                  if (!isValidEmail(clean)) return 'Enter a valid email address.';
                   if (
                     selectedRole === ROLES.STUDENT &&
                     selectedCollege &&
@@ -352,7 +354,7 @@ export default function Signup() {
               })}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
-            {touchedFields.email && errors.email && (
+            {fieldHasError('email') && errors.email && (
               <p className="mt-1 text-xs text-red-600">{errors.email.message}</p>
             )}
           </div>
@@ -384,7 +386,7 @@ export default function Signup() {
                   })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
                 />
-                {touchedFields.companyName && errors.companyName && (
+                {fieldHasError('companyName') && errors.companyName && (
                   <p className="mt-1 text-xs text-red-600">{errors.companyName.message}</p>
                 )}
               </div>
@@ -439,7 +441,7 @@ export default function Signup() {
                     );
                   }}
                 />
-                {touchedFields.industryFields && errors.industryFields && (
+                {fieldHasError('industryFields') && errors.industryFields && (
                   <p className="mt-1 text-xs text-red-600">{errors.industryFields.message}</p>
                 )}
               </div>
@@ -476,7 +478,7 @@ export default function Signup() {
                 {showPass ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
               </button>
             </div>
-            {touchedFields.password && errors.password && (
+            {fieldHasError('password') && errors.password && (
               <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>
             )}
           </div>
@@ -506,7 +508,7 @@ export default function Signup() {
                 {showConfirm ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
               </button>
             </div>
-            {touchedFields.confirmPassword && errors.confirmPassword && (
+            {fieldHasError('confirmPassword') && errors.confirmPassword && (
               <p className="mt-1 text-xs text-red-600">{errors.confirmPassword.message}</p>
             )}
           </div>
@@ -529,18 +531,14 @@ export default function Signup() {
                 . <span className="text-red-500">*</span>
               </span>
             </label>
-            {touchedFields.terms && errors.terms && (
+            {fieldHasError('terms') && errors.terms && (
               <p className="mt-1 text-xs text-red-600">{errors.terms.message}</p>
             )}
           </div>
 
           <button
             type="submit"
-            disabled={
-              !isValid ||
-              isSubmitting ||
-              (selectedRole === ROLES.STUDENT && (collegeListLoading || Boolean(collegeListError)))
-            }
+            disabled={isSubmitting}
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#2563EB] hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             <FiUserPlus className="w-4 h-4" />

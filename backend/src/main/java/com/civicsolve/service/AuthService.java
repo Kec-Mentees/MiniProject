@@ -9,6 +9,7 @@ import com.civicsolve.exception.ApiException;
 import com.civicsolve.model.UserEntity;
 import com.civicsolve.repository.UserRepository;
 import com.civicsolve.security.JwtTokenService;
+import com.civicsolve.util.EmailDomainValidator;
 import com.civicsolve.util.TextValidation;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,12 @@ public class AuthService {
     public AuthResponse login(LoginRequest req) {
         String email = TextValidation.trim(req.email()).toLowerCase();
         String role = TextValidation.trim(req.role()).toLowerCase();
+        if (!TextValidation.isValidEmail(email)) {
+            throw ApiException.badRequest("Enter a valid email address.");
+        }
+        if (requiresMailProviderValidation(role) && !EmailDomainValidator.hasMailRouting(email)) {
+            throw ApiException.badRequest("Enter a valid email address.");
+        }
 
         UserEntity user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> ApiException.unauthorized("Invalid credentials"));
@@ -79,7 +86,10 @@ public class AuthService {
 
         String email = TextValidation.trim(req.email()).toLowerCase();
         if (!TextValidation.isValidEmail(email)) {
-            throw ApiException.badRequest("Enter a valid email");
+            throw ApiException.badRequest("Enter a valid email address.");
+        }
+        if (requiresMailProviderValidation(role) && !EmailDomainValidator.hasMailRouting(email)) {
+            throw ApiException.badRequest("Enter a valid email address.");
         }
 
         String phone = TextValidation.trim(req.phone());
@@ -161,5 +171,9 @@ public class AuthService {
         userRepository.save(user);
         String token = jwtTokenService.generateToken(user);
         return new AuthResponse(token, "Bearer", jwtTokenService.getExpirationSeconds(), mapper.toUserProfile(user));
+    }
+
+    private boolean requiresMailProviderValidation(String role) {
+        return DomainConstants.ROLE_CITIZEN.equals(role) || DomainConstants.ROLE_INDUSTRY.equals(role);
     }
 }
