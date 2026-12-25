@@ -8,6 +8,8 @@ import javax.naming.NamingException;
 import javax.naming.directory.Attribute;
 import javax.naming.directory.Attributes;
 import javax.naming.directory.InitialDirContext;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Hashtable;
 
 public final class EmailDomainValidator {
@@ -27,7 +29,7 @@ public final class EmailDomainValidator {
         try {
             context = new InitialDirContext(environment);
         } catch (CommunicationException e) {
-            throw unavailable();
+            return hasSystemResolverAddress(domain);
         } catch (NamingException e) {
             throw unavailable();
         }
@@ -47,7 +49,7 @@ public final class EmailDomainValidator {
         } catch (NameNotFoundException e) {
             return false;
         } catch (CommunicationException e) {
-            throw unavailable();
+            return hasSystemResolverAddress(domain);
         } catch (NamingException e) {
             throw unavailable();
         } finally {
@@ -56,6 +58,15 @@ public final class EmailDomainValidator {
             } catch (NamingException e) {
                 throw unavailable();
             }
+        }
+    }
+
+    private static boolean hasSystemResolverAddress(String domain) {
+        // JNDI queries DNS servers directly; fall back to the host resolver if that path is unavailable.
+        try {
+            return InetAddress.getAllByName(domain).length > 0;
+        } catch (UnknownHostException e) {
+            return false;
         }
     }
 

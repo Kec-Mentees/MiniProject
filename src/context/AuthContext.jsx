@@ -4,6 +4,29 @@ import { ROLES } from '../data/constants';
 
 const AuthContext = createContext(null);
 
+function signupPayload(formData) {
+  return {
+    name: formData.name,
+    email: formData.email,
+    phone: formData.phone,
+    role: formData.role,
+    password: formData.password,
+    department: formData.role === ROLES.STUDENT ? formData.department : undefined,
+    companyName: formData.role === ROLES.INDUSTRY ? formData.companyName : undefined,
+    industryFields:
+      formData.role === ROLES.INDUSTRY ? formData.industryFields || [] : undefined,
+    college: formData.role === ROLES.STUDENT ? formData.college : undefined,
+    requestedCollegeName:
+      formData.role === ROLES.STUDENT && formData.college === '__other__'
+        ? formData.requestedCollegeName
+        : undefined,
+    requestedCollegeEmail:
+      formData.role === ROLES.STUDENT && formData.college === '__other__'
+        ? formData.requestedCollegeEmail
+        : undefined,
+  };
+}
+
 export function getRoleHomePath(role) {
   switch (role) {
     case ROLES.CITIZEN:
@@ -61,32 +84,30 @@ export function AuthProvider({ children }) {
       return { ok: false, error: 'Admin signup is not allowed' };
     }
     try {
-      const payload = {
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        role: formData.role,
-        password: formData.password,
-        department: formData.role === ROLES.STUDENT ? formData.department : undefined,
-        companyName: formData.role === ROLES.INDUSTRY ? formData.companyName : undefined,
-        industryFields:
-          formData.role === ROLES.INDUSTRY ? formData.industryFields || [] : undefined,
-        college: formData.role === ROLES.STUDENT ? formData.college : undefined,
-        requestedCollegeName:
-          formData.role === ROLES.STUDENT && formData.college === '__other__'
-            ? formData.requestedCollegeName
-            : undefined,
-        requestedCollegeEmail:
-          formData.role === ROLES.STUDENT && formData.college === '__other__'
-            ? formData.requestedCollegeEmail
-            : undefined,
-      };
-      const res = await api.signup(payload);
+      const res = await api.signup(signupPayload(formData));
+      return { ok: true, verification: res };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Could not send verification code' };
+    }
+  }, []);
+
+  const resendSignupOtp = useCallback(async (email) => {
+    try {
+      const res = await api.resendSignupOtp(email);
+      return { ok: true, verification: res };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Could not resend verification code' };
+    }
+  }, []);
+
+  const verifySignupOtp = useCallback(async (email, code) => {
+    try {
+      const res = await api.verifySignupOtp(email, code);
       setAccessToken(res.accessToken);
       setUser(res.user);
       return { ok: true, user: res.user };
     } catch (err) {
-      return { ok: false, error: err.message || 'Could not create account' };
+      return { ok: false, error: err.message || 'Could not verify signup code' };
     }
   }, []);
 
@@ -102,6 +123,8 @@ export function AuthProvider({ children }) {
         ready,
         login,
         signup,
+        resendSignupOtp,
+        verifySignupOtp,
         logout,
         refreshUser: hydrateSession,
         getRoleHomePath,

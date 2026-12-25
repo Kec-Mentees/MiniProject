@@ -25,7 +25,6 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 11MB
-
 app:
   jwt:
     secret: ${APP_JWT_SECRET}
@@ -41,3 +40,11 @@ app:
     cloud-name: ${CLOUDINARY_CLOUD_NAME:}
     api-key: ${CLOUDINARY_API_KEY:}
     api-secret: ${CLOUDINARY_API_SECRET:}
+  signup-otp:
+    hash-secret: ${APP_SIGNUP_OTP_HASH_SECRET:}
+    expiration-seconds: ${APP_SIGNUP_OTP_EXPIRATION_SECONDS:600}
+    resend-interval-seconds: ${APP_SIGNUP_OTP_RESEND_INTERVAL_SECONDS:60}
+    max-attempts: ${APP_SIGNUP_OTP_MAX_ATTEMPTS:5}
+    lockout-seconds: ${APP_SIGNUP_OTP_LOCKOUT_SECONDS:900}
+  mail:
+    from: ${MAIL_FROM:}

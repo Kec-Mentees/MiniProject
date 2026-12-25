@@ -22,7 +22,7 @@ const SIGNUP_ROLES = [
 ];
 
 export default function Signup() {
-  const { signup } = useAuth();
+  const { signup, resendSignupOtp, verifySignupOtp } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [showPass, setShowPass] = useState(false);
@@ -31,6 +31,13 @@ export default function Signup() {
   const [collegeOptions, setCollegeOptions] = useState([]);
   const [collegeListError, setCollegeListError] = useState('');
   const [collegeListLoading, setCollegeListLoading] = useState(true);
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const [otpTiming, setOtpTiming] = useState({ expires: 0, resend: 0 });
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [isResending, setIsResending] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +55,17 @@ export default function Signup() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!otpRequested) return undefined;
+    const timer = window.setInterval(() => {
+      setOtpTiming((current) => ({
+        expires: Math.max(0, current.expires - 1),
+        resend: Math.max(0, current.resend - 1),
+      }));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [otpRequested]);
 
   const {
     register,
@@ -87,13 +105,66 @@ export default function Signup() {
       setServerError(result.error || 'Could not create account');
       return;
     }
+    setPendingEmail(trimText(data.email).toLowerCase());
+    setOtpTiming({
+      expires: result.verification.expiresInSeconds,
+      resend: result.verification.resendAfterSeconds,
+    });
+    setOtpCode('');
+    setOtpError('');
+    setOtpRequested(true);
+    showToast('Verification code sent to your email address.', 'success');
+  };
+
+  const onVerifyOtp = async (event) => {
+    event.preventDefault();
+    setServerError('');
+    setOtpError('');
+    if (!/^\d{8}$/.test(otpCode)) {
+      setOtpError('Enter the 8-digit verification code.');
+      return;
+    }
+
+    setIsVerifying(true);
+    const result = await verifySignupOtp(pendingEmail, otpCode);
+    setIsVerifying(false);
+    if (!result.ok) {
+      setOtpError(result.error || 'Could not verify signup code.');
+      return;
+    }
+
     showToast(
       result.user.collegeVerificationStatus === 'pending'
-        ? 'Account created. Your college details are awaiting admin review; you can use your student account meanwhile.'
-        : 'Account created successfully!',
+        ? 'Email verified. Your college details are awaiting admin review; you can use your student account meanwhile.'
+        : 'Email verified and account created successfully!',
       'success'
     );
     navigate(getRoleHomePath(result.user.role), { replace: true });
+  };
+
+  const onResendOtp = async () => {
+    setIsResending(true);
+    setServerError('');
+    setOtpError('');
+    const result = await resendSignupOtp(pendingEmail);
+    setIsResending(false);
+    if (!result.ok) {
+      setOtpError(result.error || 'Could not resend verification code.');
+      return;
+    }
+    setOtpCode('');
+    setOtpTiming({
+      expires: result.verification.expiresInSeconds,
+      resend: result.verification.resendAfterSeconds,
+    });
+    showToast('A new verification code was sent.', 'success');
+  };
+
+  const editSignupDetails = () => {
+    setOtpRequested(false);
+    setOtpCode('');
+    setOtpError('');
+    setServerError('');
   };
 
   const nameField = (
@@ -265,6 +336,7 @@ export default function Signup() {
           </div>
         )}
 
+        {!otpRequested ? (
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           {/* Role */}
           <div>
@@ -542,9 +614,92 @@ export default function Signup() {
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#2563EB] hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             <FiUserPlus className="w-4 h-4" />
-            {isSubmitting ? 'Creating Account...' : 'Create Account'}
+            {isSubmitting ? 'Sending Code...' : 'Send Verification Code'}
           </button>
         </form>
+        ) : (
+          <form onSubmit={onVerifyOtp} noValidate className="space-y-4">
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+              <h2 className="font-semibold">Verify your email address</h2>
+              <p className="mt-1">
+                Enter the 8-digit code sent to <strong>{pendingEmail}</strong>. The code expires in{' '}
+                {Math.floor(otpTiming.expires / 60)}:{String(otpTiming.expires % 60).padStart(2, '0')}.
+              </p>
+            </div>
+
+            {otpError && (
+              <p
+                id="signup-otp-error"
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              >
+                {otpError}
+              </p>
+            )}
+
+            <div>
+              <label htmlFor="signup-otp" className="block text-sm font-semibold text-slate-700 mb-1">
+                Verification Code <span className="text-red-500">*</span>
+              </label>
+              <input
+                id="signup-otp"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={8}
+                value={otpCode}
+                onChange={(event) => {
+                  setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 8));
+                  setOtpError('');
+                }}
+                aria-describedby={otpError ? 'signup-otp-error' : undefined}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-center text-lg tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={isVerifying || otpTiming.expires === 0}
+              className="w-full px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#2563EB] hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isVerifying ? 'Verifying...' : 'Verify Email and Create Account'}
+            </button>
+
+            {otpTiming.expires > 0 ? (
+              <button
+                type="button"
+                onClick={onResendOtp}
+                disabled={isResending || otpTiming.resend > 0}
+                className="w-full px-4 py-2 rounded-xl text-sm font-semibold text-[#2563EB] hover:bg-blue-50 disabled:text-slate-400 disabled:cursor-not-allowed"
+              >
+                {isResending
+                  ? 'Sending...'
+                  : otpTiming.resend > 0
+                    ? `Resend code in ${otpTiming.resend}s`
+                    : 'Resend code'}
+              </button>
+            ) : (
+              <p className="text-center text-sm text-slate-600">
+                This code has expired.{' '}
+                <button
+                  type="button"
+                  onClick={editSignupDetails}
+                  className="font-semibold text-[#2563EB] hover:underline"
+                >
+                  Return to signup to request another code
+                </button>
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={editSignupDetails}
+              className="w-full px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Change signup details
+            </button>
+          </form>
+        )}
 
         <p className="mt-5 text-center text-sm text-slate-600">
           Already have an account?{' '}

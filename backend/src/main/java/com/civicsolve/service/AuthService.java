@@ -6,6 +6,7 @@ import com.civicsolve.dto.Dtos.CollegeOptionDto;
 import com.civicsolve.dto.Dtos.LoginRequest;
 import com.civicsolve.dto.Dtos.SignupRequest;
 import com.civicsolve.exception.ApiException;
+import com.civicsolve.model.SignupOtpChallengeEntity;
 import com.civicsolve.model.UserEntity;
 import com.civicsolve.repository.UserRepository;
 import com.civicsolve.security.JwtTokenService;
@@ -59,6 +60,9 @@ public class AuthService {
         if (user.isRemoved()) {
             throw ApiException.forbidden("This account has been removed by the admin");
         }
+        if (!user.isEmailVerified()) {
+            throw ApiException.forbidden("Verify your email address before signing in");
+        }
 
         if (!user.getRole().equalsIgnoreCase(role)
                 || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
@@ -70,7 +74,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse signup(SignupRequest req) {
+    public SignupOtpChallengeEntity prepareSignup(SignupRequest req) {
         String role = TextValidation.trim(req.role()).toLowerCase();
         if (DomainConstants.ROLE_ADMIN.equals(role)) {
             throw ApiException.forbidden("Admin signup is not allowed");
@@ -108,22 +112,19 @@ public class AuthService {
             throw ApiException.conflict("This phone number is already registered");
         }
 
-        UserEntity user = new UserEntity();
-        user.setId(TextValidation.generateId("usr"));
-        user.setName(name);
-        user.setEmail(email);
-        user.setPhone(phone);
-        user.setRole(role);
-        user.setPasswordHash(passwordEncoder.encode(req.password()));
-        user.setRemoved(false);
-        user.setCreatedAt(Instant.now());
+        SignupOtpChallengeEntity signup = new SignupOtpChallengeEntity();
+        signup.setName(name);
+        signup.setEmail(email);
+        signup.setPhone(phone);
+        signup.setRole(role);
+        signup.setPasswordHash(passwordEncoder.encode(req.password()));
 
         if (DomainConstants.ROLE_STUDENT.equals(role)) {
             String dept = TextValidation.trim(req.department());
             if (!DomainConstants.DEPARTMENTS.contains(dept)) {
                 throw ApiException.badRequest("Please select a valid department");
             }
-            user.setDepartment(dept);
+            signup.setDepartment(dept);
             String college = TextValidation.trim(req.college());
             Optional<CollegeOptionDto> selectedCollege = collegeDirectoryService.findByName(college);
             if (selectedCollege.isPresent()) {
@@ -135,8 +136,8 @@ public class AuthService {
                             .orElse("an institutional email domain");
                     throw ApiException.badRequest("Use an email ending in " + domains);
                 }
-                user.setCollegeName(option.name());
-                user.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_VERIFIED);
+                signup.setCollegeName(option.name());
+                signup.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_VERIFIED);
             } else if (DomainConstants.COLLEGE_OTHER.equals(college)) {
                 String requestedCollegeName = TextValidation.trim(req.requestedCollegeName());
                 String requestedCollegeEmail = TextValidation.trim(req.requestedCollegeEmail()).toLowerCase();
@@ -148,9 +149,9 @@ public class AuthService {
                 if (!TextValidation.isValidEmail(requestedCollegeEmail)) {
                     throw ApiException.badRequest("Enter a valid college email address");
                 }
-                user.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_PENDING);
-                user.setCollegeRequestName(requestedCollegeName);
-                user.setCollegeRequestEmail(requestedCollegeEmail);
+                signup.setCollegeVerificationStatus(DomainConstants.COLLEGE_STATUS_PENDING);
+                signup.setCollegeRequestName(requestedCollegeName);
+                signup.setCollegeRequestEmail(requestedCollegeEmail);
             } else {
                 throw ApiException.badRequest("Please select a valid college");
             }
@@ -164,9 +165,39 @@ public class AuthService {
             if (fields.isEmpty() || fields.stream().anyMatch(f -> !DomainConstants.PROBLEM_CATEGORIES.contains(f))) {
                 throw ApiException.badRequest("Select at least one valid industry field");
             }
-            user.setCompanyName(company);
-            user.setIndustryFields(new ArrayList<>(fields));
+            signup.setCompanyName(company);
+            signup.setIndustryFields(new ArrayList<>(fields));
         }
+
+        return signup;
+    }
+
+    @Transactional
+    public AuthResponse createVerifiedAccount(SignupOtpChallengeEntity signup) {
+        if (userRepository.existsByEmailIgnoreCase(signup.getEmail())) {
+            throw ApiException.conflict("An account with this email already exists");
+        }
+        if (userRepository.existsByPhone(signup.getPhone())) {
+            throw ApiException.conflict("This phone number is already registered");
+        }
+
+        UserEntity user = new UserEntity();
+        user.setId(TextValidation.generateId("usr"));
+        user.setName(signup.getName());
+        user.setEmail(signup.getEmail());
+        user.setEmailVerified(true);
+        user.setPhone(signup.getPhone());
+        user.setRole(signup.getRole());
+        user.setPasswordHash(signup.getPasswordHash());
+        user.setDepartment(signup.getDepartment());
+        user.setCompanyName(signup.getCompanyName());
+        user.setCollegeName(signup.getCollegeName());
+        user.setCollegeVerificationStatus(signup.getCollegeVerificationStatus());
+        user.setCollegeRequestName(signup.getCollegeRequestName());
+        user.setCollegeRequestEmail(signup.getCollegeRequestEmail());
+        user.setIndustryFields(new ArrayList<>(signup.getIndustryFields()));
+        user.setRemoved(false);
+        user.setCreatedAt(Instant.now());
 
         userRepository.save(user);
         String token = jwtTokenService.generateToken(user);

@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -93,6 +94,19 @@ public final class Dtos {
     ) {}
 
     public record CollegeOptionDto(String name, List<String> emailDomains) {}
+
+    public record SignupOtpVerifyRequest(
+            @NotBlank(message = "Email is required") String email,
+            @NotBlank(message = "Verification code is required")
+            @Pattern(regexp = "\\d{8}", message = "Enter the 8-digit verification code")
+            String code
+    ) {}
+
+    public record SignupOtpResendRequest(
+            @NotBlank(message = "Email is required") String email
+    ) {}
+
+    public record SignupOtpResponse(long expiresInSeconds, long resendAfterSeconds) {}
 
     // --- Problems ---
     public record CreateProblemRequest(

@@ -31,7 +31,8 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 │           ├── college-directory.tsv
 │           └── db/migration/
 │               ├── V1__initial_schema.sql
-│               └── V2__student_college_verification.sql
+│               ├── V2__student_college_verification.sql
+│               └── V3__signup_email_otp.sql
 ├── src/                         # React + Vite frontend
 │   ├── utils/api.js             # Environment-configured REST API client
 │   ├── utils/cloudinary.js      # Cloudinary upload helper (unsigned or backend proxy)
@@ -71,7 +72,23 @@ cd backend
 mvn spring-boot:run
 ```
 
-Flyway automatically runs `V1__initial_schema.sql` on startup and Hibernate validates the schema (`ddl-auto: validate`).
+Flyway automatically runs the database migrations on startup and Hibernate validates the schema (`ddl-auto: validate`).
+
+### Signup email OTP delivery
+
+Signup creates no account until the user verifies an emailed one-time code. Configure the backend with SMTP credentials from your mail provider:
+
+```env
+MAIL_HOST=smtp.your-provider.example
+MAIL_PORT=587
+MAIL_USERNAME=your_smtp_username
+MAIL_PASSWORD=your_smtp_password
+MAIL_FROM=no-reply@your-domain.example
+MAIL_SMTP_AUTH=true
+MAIL_SMTP_STARTTLS_ENABLE=true
+```
+
+Keep all mail settings in backend environment variables; never expose them through `VITE_*`. Generate a separate secret for keyed OTP hashing with `openssl rand -hex 32` and set `APP_SIGNUP_OTP_HASH_SECRET`. OTPs expire after 600 seconds, resend is throttled for 60 seconds with up to four resends per challenge, and five incorrect attempts trigger a 900-second lockout by default. These limits can be adjusted with `APP_SIGNUP_OTP_EXPIRATION_SECONDS`, `APP_SIGNUP_OTP_RESEND_INTERVAL_SECONDS`, `APP_SIGNUP_OTP_MAX_ATTEMPTS`, and `APP_SIGNUP_OTP_LOCKOUT_SECONDS`. The database stores only the keyed OTP hash, not the code. SMTP settings and the OTP hash secret are required for signup verification; other backend routes can still start without configured mail. Existing accounts remain verified by the migration, while every new account is created only after code verification.
 
 #### Optional local demo data seeding
 
@@ -130,7 +147,7 @@ If neither is configured:
 
 ## API Overview (`/api/v1`)
 
-- **Auth**: `GET /auth/colleges`, `POST /auth/signup`, `POST /auth/login`, `GET /auth/me`
+- **Auth**: `GET /auth/colleges`, `POST /auth/signup` (send signup OTP), `POST /auth/signup/resend`, `POST /auth/signup/verify`, `POST /auth/login`, `GET /auth/me`
 - **Problems**: `GET /problems`, `GET /problems/mine`, `GET /problems/{id}`, `POST /problems`, `POST /problems/{id}/interest`
 - **Student**: `GET /student/works`, `GET /student/projects`, `POST /projects`
 - **Industry**: `GET /industry/suggestions/mine`, `POST /suggestions`, `GET /industries/{industryId}/reviews`, `PUT /industries/{industryId}/reviews`
