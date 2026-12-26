@@ -14,6 +14,7 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 ```text
 .
 ├── backend/                     # Spring Boot REST API (Maven)
+│   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/main/
 │       ├── java/com/civicsolve/
@@ -37,11 +38,60 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 │   ├── utils/api.js             # Environment-configured REST API client
 │   ├── utils/cloudinary.js      # Cloudinary upload helper (unsigned or backend proxy)
 │   └── ...
-├── docker-compose.yml           # Local PostgreSQL service
+├── Dockerfile                   # React/Vite build served by Nginx
+├── nginx/default.conf           # SPA fallback and backend API proxy
+├── docker-compose.yml           # Local frontend, backend, and PostgreSQL stack
 └── .env.example                 # Environment variable placeholders
 ```
 
-## Quick Start (Local Development)
+## Run the full stack with Docker Compose
+
+### Prerequisites
+
+- Docker Engine with the Docker Compose plugin, or Docker Desktop with Compose
+- Ports **80** and **5433** available on your machine
+
+### Configure and start
+
+From the project root, copy the example environment file and replace the placeholders:
+
+```bash
+cp .env.example .env
+```
+
+Set a strong `POSTGRES_PASSWORD`, keep `SPRING_DATASOURCE_PASSWORD` aligned for non-Docker backend development, and generate `APP_JWT_SECRET` with `openssl rand -base64 48`. Generate a separate `APP_SIGNUP_OTP_HASH_SECRET` with `openssl rand -hex 32`. Configure the `MAIL_*` settings with your SMTP provider to enable signup verification emails. Cloudinary settings are optional, and demo seeding remains disabled unless you explicitly set `APP_SEED_ENABLED=true`.
+
+Build and start all services:
+
+```bash
+docker compose up --build -d
+```
+
+The backend waits for PostgreSQL to become healthy, and Nginx waits for the backend health check. Flyway applies the database migrations automatically.
+
+- **CivicSolve:** `http://localhost`
+- **API through Nginx:** `http://localhost/api/v1`
+- **PostgreSQL:** `localhost:5433` (available for local database tools; the container still listens on 5432 internally)
+
+The browser uses the relative `/api/v1` URL and never connects to Docker's internal backend hostname. Backend SMTP, JWT, OTP, database, and Cloudinary configuration is passed through environment variables; no secrets are copied into either image.
+
+View logs or stop the stack:
+
+```bash
+docker compose logs -f
+docker compose logs -f frontend backend db
+docker compose down
+```
+
+`docker compose down` preserves the database volume. To **permanently delete the local database and all its data**, run:
+
+```bash
+docker compose down --volumes
+```
+
+Start again with `docker compose up --build -d`. To use another web port, change the frontend port mapping in `docker-compose.yml` and set `APP_CORS_ALLOWED_ORIGINS` to the matching local origins.
+
+## Manual Local Development (without Docker)
 
 ### 1. Copy environment variables
 
@@ -53,13 +103,13 @@ Fill in strong values for `POSTGRES_PASSWORD`, `SPRING_DATASOURCE_PASSWORD`, and
 
 ### 2. Start PostgreSQL
 
-Using Docker Compose:
+Start only the database service with Docker Compose. It is published on host port `5433` by default so it does not conflict with a locally installed PostgreSQL server on `5432`:
 
 ```bash
-docker compose up -d
+docker compose up -d db
 ```
 
-Or point `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` to an existing PostgreSQL database.
+If running the backend on your host against this Compose database, set `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/civicsolve`. Otherwise, point `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` to your existing PostgreSQL database.
 
 ### 3. Run the Spring Boot backend
 
@@ -168,26 +218,4 @@ The PDF row for Emmanuel Matric Higher Secondary School ends with a dangling “
 
 The previous browser-only demo helpers (`src/utils/storage.js`, `src/data/mockData.js`, `src/data/sampleUsers.js`) are no longer imported by the app and remain only for historical reference until you choose to remove them.
 
-TO run
-----------
-
-- Verification: Per project rules in AGENTS.md, no tests or automated verification builds were added or run.
-When you're ready to verify, copy .env.example to .env, run docker compose up -d, cd backend && mvn spring-boot:run,
-and npm run dev.
-
-If error
-----------
-```bash
-set -a
-source .env
-set +a
-cd backend
-mvn spring-boot:run
-```
-
-
-# to VIew
-----------
- ```bash
-docker exec -it civicsolve-postgres psql -U civicsolve -d civicsolve
- ```
+Inspect the local Compose database with `docker compose exec db psql -U civicsolve -d civicsolve` (adjust the user and database if you changed the example values).
