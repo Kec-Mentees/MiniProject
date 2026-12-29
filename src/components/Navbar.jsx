@@ -4,15 +4,18 @@ import { FiMenu, FiX, FiLogOut, FiShield, FiCompass } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS, ROLES } from '../data/constants';
 import { useToast } from './Toast';
+import ConfirmDialog from './ConfirmDialog';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   const handleLogout = () => {
     logout();
+    setLogoutConfirmOpen(false);
     setMobileOpen(false);
     showToast('Logged out successfully', 'info');
     navigate('/login');
@@ -65,9 +68,7 @@ export default function Navbar() {
     return [];
   };
 
-  const links = user
-    ? [...getNavLinks(), { to: '/profile', label: 'My Profile' }]
-    : getNavLinks();
+  const links = getNavLinks();
 
   const roleBadgeClass = {
     citizen: 'bg-blue-100 text-blue-800 border-blue-200',
@@ -84,6 +85,7 @@ export default function Navbar() {
     }`;
 
   return (
+    <>
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-slate-200 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
@@ -110,7 +112,11 @@ export default function Navbar() {
           <div className="hidden lg:flex items-center gap-3">
             {user ? (
               <>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
+                <Link
+                  to="/profile"
+                  aria-label="View your profile"
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
                   {user.role === ROLES.ADMIN && <FiShield className="w-4 h-4 text-amber-600" />}
                   <span className="text-sm font-medium text-slate-800 max-w-[160px] truncate">
                     {user.role === ROLES.INDUSTRY && user.companyName
@@ -124,10 +130,10 @@ export default function Navbar() {
                   >
                     {ROLE_LABELS[user.role]}
                   </span>
-                </div>
+                </Link>
                 <button
                   type="button"
-                  onClick={handleLogout}
+                  onClick={() => setLogoutConfirmOpen(true)}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 border border-slate-300 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors"
                 >
                   <FiLogOut className="w-4 h-4" />
@@ -168,7 +174,12 @@ export default function Navbar() {
       {mobileOpen && (
         <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-4 space-y-2">
           {user && (
-            <div className="flex items-center justify-between px-3 py-2.5 mb-2 rounded-xl bg-slate-50 border border-slate-200">
+            <Link
+              to="/profile"
+              onClick={() => setMobileOpen(false)}
+              aria-label="View your profile"
+              className="flex items-center justify-between px-3 py-2.5 mb-2 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-slate-900 truncate">
                   {user.role === ROLES.INDUSTRY && user.companyName ? user.companyName : user.name}
@@ -182,7 +193,7 @@ export default function Navbar() {
               >
                 {ROLE_LABELS[user.role]}
               </span>
-            </div>
+            </Link>
           )}
 
           <div className="flex flex-col gap-1">
@@ -203,7 +214,7 @@ export default function Navbar() {
             {user ? (
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={() => setLogoutConfirmOpen(true)}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100"
               >
                 <FiLogOut className="w-4 h-4" />
@@ -231,5 +242,16 @@ export default function Navbar() {
         </div>
       )}
     </header>
+    <ConfirmDialog
+      isOpen={logoutConfirmOpen}
+      title="Log out?"
+      message="Are you sure you want to log out of your CivicSolve account?"
+      confirmLabel="Log out"
+      cancelLabel="Stay signed in"
+      variant="danger"
+      onConfirm={handleLogout}
+      onCancel={() => setLogoutConfirmOpen(false)}
+    />
+    </>
   );
 }

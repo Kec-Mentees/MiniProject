@@ -301,7 +301,7 @@ For uploads, the simplest production setup is backend-signed Cloudinary: fill th
 
 ### Migrations and the first administrator
 
-Flyway is included in the Spring Boot app and is enabled at startup. The backend applies files under `backend/src/main/resources/db/migration/` (currently V1 through V4) before Hibernate validates the schema. You do not need to run a separate migration command. In the API **Logs**, look for Flyway migration messages and then a successful application startup. If startup fails during migration, fix the first SQL/database error shown in those logs; do not manually mark migrations as complete.
+Flyway is included in the Spring Boot app and is enabled at startup. The backend applies files under `backend/src/main/resources/db/migration/` (currently V1 through V5) before Hibernate validates the schema. You do not need to run a separate migration command. In the API **Logs**, look for Flyway migration messages and then a successful application startup. If startup fails during migration, fix the first SQL/database error shown in those logs; do not manually mark migrations as complete.
 
 For an empty production database, use the new one-time admin bootstrap variables on the API service:
 
