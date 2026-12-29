@@ -1,6 +1,7 @@
 package com.civicsolve.service;
 
 import com.civicsolve.config.AppProperties;
+import com.civicsolve.config.DomainConstants;
 import com.civicsolve.model.UserEntity;
 import com.civicsolve.repository.UserRepository;
 import org.slf4j.Logger;
@@ -52,7 +53,7 @@ public class InitialAdminBootstrap implements ApplicationRunner {
         admin.setName(config.name().trim());
         admin.setEmail(config.email().trim().toLowerCase());
         admin.setPhone(config.phone());
-        admin.setRole("ADMIN");
+        admin.setRole(DomainConstants.ROLE_ADMIN);
         admin.setEmailVerified(true);
         admin.setPasswordHash(passwordEncoder.encode(config.password()));
         admin.setCreatedAt(Instant.now());

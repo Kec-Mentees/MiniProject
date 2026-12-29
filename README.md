@@ -35,7 +35,8 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 │               ├── V2__student_college_verification.sql
 │               ├── V3__signup_email_otp.sql
 │               ├── V4__user_profile_details.sql
-│               └── V5__password_reset_challenges.sql
+│               ├── V5__password_reset_challenges.sql
+│               └── V6__align_user_role_constraint.sql
 ├── src/                         # React + Vite frontend
 │   ├── utils/api.js             # Environment-configured REST API client
 │   ├── utils/cloudinary.js      # Cloudinary upload helper (unsigned or backend proxy)
