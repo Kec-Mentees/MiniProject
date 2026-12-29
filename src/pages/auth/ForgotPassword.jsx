@@ -71,7 +71,7 @@ export default function ForgotPassword() {
         expires: response.expiresInSeconds,
         resend: response.resendAfterSeconds,
       });
-      setNotice('If an account exists for this address, a verification code has been sent.');
+      setNotice('Check your inbox for a one-time code. If you are new to CivicSolve, you can sign up.');
       setStep('code');
     } catch (requestError) {
       setError(requestError.message || 'Could not request a password reset code.');
@@ -92,7 +92,7 @@ export default function ForgotPassword() {
         expires: response.expiresInSeconds,
         resend: response.resendAfterSeconds,
       });
-      setNotice('If an account exists for this address, a new verification code has been sent.');
+      setNotice('Check your inbox for a one-time code. If you are new to CivicSolve, you can sign up.');
     } catch (requestError) {
       setError(requestError.message || 'Could not resend the password reset code.');
     } finally {
@@ -209,7 +209,7 @@ export default function ForgotPassword() {
             {error}
           </div>
         )}
-        {notice && (
+        {notice && step !== 'code' && (
           <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800" role="status">
             {notice}
           </div>
@@ -260,7 +260,10 @@ export default function ForgotPassword() {
         {step === 'code' && (
           <div className="space-y-4">
             <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-sm leading-5 text-slate-700">
-              If an account exists for <strong className="break-all">{email}</strong>, a code has been sent. Use the expiry timer below.
+              Check your inbox for a one-time code. If no code arrives, confirm the address or try again later. New to CivicSolve?{' '}
+              <Link to="/signup" className="font-semibold text-[#2563EB] hover:underline">
+                Sign up
+              </Link>
             </div>
             <form onSubmit={verifyCode} noValidate className="space-y-4">
               <div>
