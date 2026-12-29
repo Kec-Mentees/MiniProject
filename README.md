@@ -220,3 +220,104 @@ The PDF row for Emmanuel Matric Higher Secondary School ends with a dangling “
 The previous browser-only demo helpers (`src/utils/storage.js`, `src/data/mockData.js`, `src/data/sampleUsers.js`) are no longer imported by the app and remain only for historical reference until you choose to remove them.
 
 Inspect the local Compose database with `docker compose exec db psql -U civicsolve -d civicsolve` (adjust the user and database if you changed the example values).
+
+## Deploy CivicSolve to Render
+
+This project can run on Render as three services: a **Static Site** for the Vite frontend, a **Web Service** for the Spring Boot API, and **Render Postgres** for persistent data. Choose a region shared by the API and database so they can use Render's private network.
+
+### Cost and free-plan limits
+
+- Render Static Sites are free to deploy (they use the workspace's bandwidth and build-minute allowances).
+- Render offers a free API Web Service for experiments. It sleeps after 15 minutes without traffic and can take about a minute to wake. Free web services also cannot send outbound SMTP traffic on common ports 25, 465, or 587.
+- Render's free Postgres has a 1 GB limit and expires 30 days after creation. It has no backups; after its grace period, its data is deleted. Do not use it for important production data.
+- For a production CivicSolve deployment, use a paid Postgres plan with backups and a paid API plan if you need SMTP signup verification on port 587. Check Render's current pricing before selecting plans because prices and allowances can change.
+- TLS/HTTPS is included for Render-hosted URLs. A custom domain may have workspace limits or additional charges.
+
+See Render's [free plan limits](https://render.com/docs/free), [Static Sites](https://render.com/docs/static-sites), and [Web Services](https://render.com/docs/web-services) documentation.
+
+### Before opening Render
+
+1. Put this project in a GitHub repository. If it is only on your computer, install Git, create a GitHub account, create an empty repository, then run these commands from the project folder (replace the URL with your repository URL):
+
+   ```bash
+   git init
+   git add .
+   git commit -m "Prepare CivicSolve for deployment"
+   git branch -M main
+   git remote add origin https://github.com/YOUR_GITHUB_NAME/YOUR_REPOSITORY.git
+   git push -u origin main
+   ```
+
+   Do not add `.env`; it is ignored by Git. Check `git status` before pushing. If a real password or key was ever committed, remove it from the service and rotate it; deleting it in a later commit does not make it secret again.
+
+2. In Render, choose **New → PostgreSQL**, create a database, and choose a region. Copy its **Internal Database URL** or note its internal host, port, database name, username, and password. Keep these values for the API service. The internal URL is for services running inside Render; do not use the external URL for this API.
+
+3. Create the API: choose **New → Web Service**, connect GitHub, approve Render's access to the repository, and select the repository and deploy branch (usually `main`). Under **Runtime**, choose **Docker**. Set **Dockerfile Path** to `backend/Dockerfile` and **Docker Context Directory** to `backend`. Select the same region as Postgres. The backend Dockerfile builds with Maven and Java 21; no separate build/start command is needed in Docker mode. Its container starts with `java -jar /app/civicsolve-backend.jar`.
+
+4. In the API's **Environment** page, add the backend variables from the table below. Render provides `PORT`; this project now reads that variable and falls back to `SERVER_PORT` for local use. Set health check path to `/api/v1/auth/colleges` if Render offers the health-check setting.
+
+5. Create the frontend: choose **New → Static Site**, connect the same repository and branch. Set **Root Directory** to blank (repository root), **Build Command** to `npm ci && npm run build`, and **Publish Directory** to `dist`. In its **Environment** page, set `VITE_API_BASE_URL` to your public API URL plus `/api/v1`, for example `https://civicsolve-api.onrender.com/api/v1`. Replace the example hostname with the URL Render assigns to your API.
+
+   CivicSolve uses React Router. In the Static Site's **Redirects/Rewrites** settings, add a **Rewrite** rule with source `/*` and destination `/index.html`. This lets direct visits and refreshes of app routes load the frontend.
+
+6. Add the frontend's full HTTPS origin to the API's `APP_CORS_ALLOWED_ORIGINS`, for example `https://civicsolve-web.onrender.com`. The value is only the origin: do not add `/api/v1` or a trailing slash. If using a custom frontend domain, list both origins separated by a comma. Save the API environment changes and redeploy it.
+
+7. Wait for the database, API, and frontend deploys to finish. Their first builds can take several minutes. Render redeploys linked services when you push commits to the connected branch.
+
+### Environment variables
+
+Set variables on the **API Web Service** unless the table says **Static Site**. The examples are placeholders, not credentials. For secret values, use Render's environment editor and its **Generate** action where available. Do not put backend secrets in Git, README examples, or `VITE_` variables.
+
+| Variable | Service | Required? | Value / example |
+| --- | --- | --- | --- |
+| `SPRING_DATASOURCE_URL` | API | Yes | JDBC URL using Postgres **internal** host: `jdbc:postgresql://dpg-EXAMPLE:5432/civicsolve` (replace host and database with the details shown for your Render database) |
+| `SPRING_DATASOURCE_USERNAME` | API | Yes | The database username shown by Render, e.g. `civicsolve_user` |
+| `SPRING_DATASOURCE_PASSWORD` | API | Yes, secret | The database password shown by Render; never paste it into source files |
+| `APP_JWT_SECRET` | API | Yes, secret | A new random value of at least 32 bytes, e.g. generate using `openssl rand -base64 48` on your computer; do not use that sample command output as a shared value |
+| `APP_JWT_EXPIRATION_SECONDS` | API | Optional | `86400` (24 hours; this is already the default) |
+| `APP_CORS_ALLOWED_ORIGINS` | API | Yes for browser calls | `https://civicsolve-web.onrender.com` (use the actual Static Site origin; comma-separate multiple origins) |
+| `APP_SIGNUP_OTP_HASH_SECRET` | API | Required for signup | Separate random secret, e.g. generate with `openssl rand -hex 32`; keep this secret backend-only |
+| `MAIL_HOST` | API | Required for email signup | SMTP host from your email provider, e.g. `smtp.example.com` |
+| `MAIL_PORT` | API | Required for email signup | Provider SMTP port, commonly `587` |
+| `MAIL_USERNAME` | API | Required for email signup | Provider-issued SMTP username, e.g. `smtp-user-placeholder` |
+| `MAIL_PASSWORD` | API | Required for email signup, secret | Provider-issued SMTP password or app password |
+| `MAIL_FROM` | API | Required for email signup | Sender address approved by the provider, e.g. `no-reply@example.com` |
+| `MAIL_SMTP_AUTH` | API | Optional | `true` (default) |
+| `MAIL_SMTP_STARTTLS_ENABLE` | API | Optional | `true` (default for port 587) |
+| `MAIL_CONNECTION_TIMEOUT_MS` | API | Optional | `5000` (default) |
+| `MAIL_TIMEOUT_MS` | API | Optional | `5000` (default) |
+| `MAIL_WRITE_TIMEOUT_MS` | API | Optional | `5000` (default) |
+| `CLOUDINARY_CLOUD_NAME` | API | Optional | Your Cloudinary cloud name; used with signed backend uploads |
+| `CLOUDINARY_API_KEY` | API | Optional, secret | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | API | Optional, secret | Cloudinary API secret |
+| `VITE_API_BASE_URL` | Static Site | Yes | `https://civicsolve-api.onrender.com/api/v1` (Vite embeds this public URL during build) |
+| `VITE_CLOUDINARY_CLOUD_NAME` | Static Site | Optional | Cloud name only if you use unsigned browser uploads |
+| `VITE_CLOUDINARY_UPLOAD_PRESET` | Static Site | Optional | An unsigned preset configured in Cloudinary; this is public, so limit what it allows |
+
+The API's `SERVER_PORT` is optional and is not needed on Render because the service supplies `PORT`. `APP_SIGNUP_OTP_EXPIRATION_SECONDS`, `APP_SIGNUP_OTP_RESEND_INTERVAL_SECONDS`, `APP_SIGNUP_OTP_MAX_ATTEMPTS`, and `APP_SIGNUP_OTP_LOCKOUT_SECONDS` are also optional; project defaults are 600, 60, 5, and 900 seconds. Do not set `APP_SEED_ENABLED=true` on a real deployment: the demo seeder inserts several sample accounts and civic records.
+
+For uploads, the simplest production setup is backend-signed Cloudinary: fill the three `CLOUDINARY_*` settings on the API only. If you choose unsigned frontend uploads, configure a restricted unsigned preset and set the two `VITE_CLOUDINARY_*` values on the Static Site. Without Cloudinary, photos can fall back to data URLs in the database and student project-file uploads need a public HTTPS link; database storage should remain for metadata and URLs, not file binaries.
+
+### Migrations and the first administrator
+
+Flyway is included in the Spring Boot app and is enabled at startup. The backend applies files under `backend/src/main/resources/db/migration/` (currently V1 through V4) before Hibernate validates the schema. You do not need to run a separate migration command. In the API **Logs**, look for Flyway migration messages and then a successful application startup. If startup fails during migration, fix the first SQL/database error shown in those logs; do not manually mark migrations as complete.
+
+For an empty production database, use the new one-time admin bootstrap variables on the API service:
+
+1. Set `APP_BOOTSTRAP_ADMIN_ENABLED=true`, plus `APP_BOOTSTRAP_ADMIN_NAME`, `APP_BOOTSTRAP_ADMIN_EMAIL`, `APP_BOOTSTRAP_ADMIN_PHONE` (10 digits), and a unique `APP_BOOTSTRAP_ADMIN_PASSWORD` of at least 12 characters. Enter the password directly in Render's secret environment field.
+2. Deploy the API. After migrations, the bootstrap creates exactly one administrator only if the database has no users. The password is BCrypt-hashed; it is not written to a migration or log.
+3. Sign in with this address and password, then turn `APP_BOOTSTRAP_ADMIN_ENABLED` back to `false` and redeploy. This setting does not create another admin once any user exists, even if left enabled, but disabling it removes the bootstrap credentials from runtime configuration.
+4. Keep `APP_SEED_ENABLED=false`. That separate development seeder creates demo data and must not be used to create a production admin.
+
+If the database already has users but no administrator, this bootstrap intentionally skips. Do not delete production data to activate it; arrange a controlled database administration procedure instead.
+
+### Verify and troubleshoot
+
+- Open the Static Site URL. Try a page refresh on a nested route; the rewrite should return the app shell. Visit `https://YOUR-API.onrender.com/api/v1/auth/colleges` directly; it should return JSON without requiring a login.
+- Create an account and verify that the signup OTP email arrives. Log in, then check a protected page. If signup is unavailable but other API endpoints work, check the SMTP host/port/credentials, sender authorization, and OTP hash secret.
+- **Frontend build fails:** confirm the Static Site root is the repository root, Node dependencies are in `package-lock.json`, command is `npm ci && npm run build`, and publish directory is exactly `dist`. Read the first Vite/npm error in the deploy log.
+- **API build/start fails:** confirm Docker runtime, Dockerfile path `backend/Dockerfile`, context `backend`, and that the deploy uses the pushed commit. Inspect the API deploy logs for Maven or Spring errors.
+- **Database connection or Flyway failure:** verify the three `SPRING_DATASOURCE_*` values, use the internal database host and port, confirm the database is available and in the same region, and inspect the first PostgreSQL/Flyway error. A Render URL beginning with `postgres://` is not itself the JDBC URL; keep the `jdbc:postgresql://` prefix.
+- **CORS error in the browser:** set `APP_CORS_ALLOWED_ORIGINS` to the exact frontend origin, with `https://`, no path and no trailing slash. If you use a custom domain, add it too. Save and redeploy the API.
+- **Frontend says it cannot reach the API:** check that `VITE_API_BASE_URL` includes the API service's public HTTPS URL and `/api/v1`. Since Vite embeds this value at build time, changing it requires a new Static Site build/deploy. Open the API's public `/api/v1/auth/colleges` URL directly to separate an API outage from a frontend setting issue.
+- **First API visit is slow:** the free API service may be waking from idle. A paid instance stays available; free Postgres still expires independently and is not suitable for durable production records.
