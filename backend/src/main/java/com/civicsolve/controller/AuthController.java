@@ -4,6 +4,10 @@ import com.civicsolve.dto.Dtos.AuthResponse;
 import com.civicsolve.dto.Dtos.CollegeOptionDto;
 import com.civicsolve.dto.Dtos.LoginRequest;
 import com.civicsolve.dto.Dtos.ProfileUpdateRequest;
+import com.civicsolve.dto.Dtos.PasswordResetCompleteRequest;
+import com.civicsolve.dto.Dtos.PasswordResetRequest;
+import com.civicsolve.dto.Dtos.PasswordResetVerifyRequest;
+import com.civicsolve.dto.Dtos.PasswordResetVerifyResponse;
 import com.civicsolve.dto.Dtos.SignupRequest;
 import com.civicsolve.dto.Dtos.SignupOtpResponse;
 import com.civicsolve.dto.Dtos.SignupOtpResendRequest;
@@ -14,6 +18,7 @@ import com.civicsolve.service.AuthService;
 import com.civicsolve.service.CollegeDirectoryService;
 import com.civicsolve.service.DtoMapper;
 import com.civicsolve.service.ProfileService;
+import com.civicsolve.service.PasswordResetService;
 import com.civicsolve.service.SignupOtpService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -31,6 +36,7 @@ public class AuthController {
     private final CurrentUserService currentUserService;
     private final DtoMapper mapper;
     private final ProfileService profileService;
+    private final PasswordResetService passwordResetService;
 
     public AuthController(
             AuthService authService,
@@ -38,7 +44,8 @@ public class AuthController {
             CollegeDirectoryService collegeDirectoryService,
             CurrentUserService currentUserService,
             DtoMapper mapper,
-            ProfileService profileService
+            ProfileService profileService,
+            PasswordResetService passwordResetService
     ) {
         this.authService = authService;
         this.signupOtpService = signupOtpService;
@@ -46,6 +53,7 @@ public class AuthController {
         this.currentUserService = currentUserService;
         this.mapper = mapper;
         this.profileService = profileService;
+        this.passwordResetService = passwordResetService;
     }
 
     @GetMapping("/colleges")
@@ -81,5 +89,32 @@ public class AuthController {
     @PutMapping("/me")
     public UserProfileDto updateMe(@Valid @RequestBody ProfileUpdateRequest request) {
         return profileService.update(currentUserService.requireUser(), request);
+    }
+
+    @PostMapping("/password-reset")
+    public ResponseEntity<SignupOtpResponse> requestPasswordReset(
+            @Valid @RequestBody PasswordResetRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(passwordResetService.requestCode(request));
+    }
+
+    @PostMapping("/password-reset/resend")
+    public SignupOtpResponse resendPasswordResetCode(@Valid @RequestBody PasswordResetRequest request) {
+        return passwordResetService.requestCode(request);
+    }
+
+    @PostMapping("/password-reset/verify")
+    public PasswordResetVerifyResponse verifyPasswordResetCode(
+            @Valid @RequestBody PasswordResetVerifyRequest request
+    ) {
+        return passwordResetService.verifyCode(request);
+    }
+
+    @PostMapping("/password-reset/complete")
+    public ResponseEntity<Void> completePasswordReset(
+            @Valid @RequestBody PasswordResetCompleteRequest request
+    ) {
+        passwordResetService.completeReset(request);
+        return ResponseEntity.noContent().build();
     }
 }

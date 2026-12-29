@@ -136,6 +136,35 @@ public final class Dtos {
 
     public record SignupOtpResponse(long expiresInSeconds, long resendAfterSeconds) {}
 
+    public record PasswordResetRequest(
+            @NotBlank(message = "Email is required")
+            @Size(max = 254, message = "Email is too long")
+            String email
+    ) {}
+
+    public record PasswordResetVerifyRequest(
+            @NotBlank(message = "Email is required")
+            @Size(max = 254, message = "Email is too long")
+            String email,
+            @NotBlank(message = "Verification code is required")
+            @Pattern(regexp = "\\d{8}", message = "Enter the 8-digit verification code")
+            String code
+    ) {}
+
+    public record PasswordResetCompleteRequest(
+            @NotBlank(message = "Email is required")
+            @Size(max = 254, message = "Email is too long")
+            String email,
+            @NotBlank(message = "Reset session is required")
+            @Pattern(regexp = "[a-fA-F0-9]{64}", message = "Reset session is invalid or expired")
+            String resetToken,
+            @NotBlank(message = "New password is required")
+            @Size(max = 128, message = "Password cannot exceed 128 characters")
+            String newPassword
+    ) {}
+
+    public record PasswordResetVerifyResponse(String resetToken, long expiresInSeconds) {}
+
     // --- Problems ---
     public record CreateProblemRequest(
             @NotBlank(message = "Title is required") String title,

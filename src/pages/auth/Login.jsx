@@ -127,6 +127,11 @@ export default function Login() {
             {touchedFields.password && errors.password && (
               <p className="mt-1 text-xs text-red-600">{errors.password.message}</p>
             )}
+            <div className="mt-2 text-right">
+              <Link to="/forgot-password" className="text-sm font-semibold text-[#2563EB] hover:underline">
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           <button

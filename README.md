@@ -34,7 +34,8 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 │               ├── V1__initial_schema.sql
 │               ├── V2__student_college_verification.sql
 │               ├── V3__signup_email_otp.sql
-│               └── V4__user_profile_details.sql
+│               ├── V4__user_profile_details.sql
+│               └── V5__password_reset_challenges.sql
 ├── src/                         # React + Vite frontend
 │   ├── utils/api.js             # Environment-configured REST API client
 │   ├── utils/cloudinary.js      # Cloudinary upload helper (unsigned or backend proxy)
@@ -60,7 +61,7 @@ From the project root, copy the example environment file and replace the placeho
 cp .env.example .env
 ```
 
-Set a strong `POSTGRES_PASSWORD`, keep `SPRING_DATASOURCE_PASSWORD` aligned for non-Docker backend development, and generate `APP_JWT_SECRET` with `openssl rand -base64 48`. Generate a separate `APP_SIGNUP_OTP_HASH_SECRET` with `openssl rand -hex 32`. Configure the `MAIL_*` settings with your SMTP provider to enable signup verification emails. Cloudinary settings are optional, and demo seeding remains disabled unless you explicitly set `APP_SEED_ENABLED=true`.
+Set a strong `POSTGRES_PASSWORD`, keep `SPRING_DATASOURCE_PASSWORD` aligned for non-Docker backend development, and generate `APP_JWT_SECRET` with `openssl rand -base64 48`. Generate a separate `APP_SIGNUP_OTP_HASH_SECRET` with `openssl rand -hex 32`; the backend uses it to hash signup and password-reset codes. Configure the `MAIL_*` settings with your SMTP provider to enable signup verification and password reset emails. Cloudinary settings are optional, and demo seeding remains disabled unless you explicitly set `APP_SEED_ENABLED=true`.
 
 Build and start all services:
 

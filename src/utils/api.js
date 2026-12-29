@@ -104,6 +104,18 @@ export const api = {
     apiRequest('/auth/signup/resend', { method: 'POST', body: { email }, auth: false }),
   verifySignupOtp: (email, code) =>
     apiRequest('/auth/signup/verify', { method: 'POST', body: { email, code }, auth: false }),
+  requestPasswordReset: (email) =>
+    apiRequest('/auth/password-reset', { method: 'POST', body: { email }, auth: false }),
+  resendPasswordResetCode: (email) =>
+    apiRequest('/auth/password-reset/resend', { method: 'POST', body: { email }, auth: false }),
+  verifyPasswordResetCode: (email, code) =>
+    apiRequest('/auth/password-reset/verify', { method: 'POST', body: { email, code }, auth: false }),
+  completePasswordReset: (email, resetToken, newPassword) =>
+    apiRequest('/auth/password-reset/complete', {
+      method: 'POST',
+      body: { email, resetToken, newPassword },
+      auth: false,
+    }),
   listColleges: () => apiRequest('/auth/colleges', { auth: false }),
   me: () => apiRequest('/auth/me'),
   updateMyProfile: (payload) => apiRequest('/auth/me', { method: 'PUT', body: payload }),

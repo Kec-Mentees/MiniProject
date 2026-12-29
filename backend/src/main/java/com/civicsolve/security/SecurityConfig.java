@@ -126,7 +126,13 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/signup/**").permitAll()
+                        .requestMatchers(
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/signup",
+                                "/api/v1/auth/signup/**",
+                                "/api/v1/auth/password-reset",
+                                "/api/v1/auth/password-reset/**"
+                        ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/colleges").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/uploads/config").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/problems/mine").hasRole("CITIZEN")
