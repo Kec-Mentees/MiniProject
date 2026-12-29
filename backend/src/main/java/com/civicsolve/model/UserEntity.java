@@ -56,6 +56,21 @@ public class UserEntity {
     @Column(name = "college_request_email", length = 254)
     private String collegeRequestEmail;
 
+    @Column(name = "profile_photo_url", length = 2048)
+    private String profilePhotoUrl;
+
+    @Column(name = "profile_photo_public_id", length = 255)
+    private String profilePhotoPublicId;
+
+    @Column(name = "profile_photo_original_name", length = 255)
+    private String profilePhotoOriginalName;
+
+    @Column(name = "profile_photo_mime_type", length = 100)
+    private String profilePhotoMimeType;
+
+    @Column(name = "profile_photo_size_bytes")
+    private Long profilePhotoSizeBytes;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "industry_fields", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "category", nullable = false, length = 60)
@@ -110,6 +125,21 @@ public class UserEntity {
 
     public String getCollegeRequestEmail() { return collegeRequestEmail; }
     public void setCollegeRequestEmail(String collegeRequestEmail) { this.collegeRequestEmail = collegeRequestEmail; }
+
+    public String getProfilePhotoUrl() { return profilePhotoUrl; }
+    public void setProfilePhotoUrl(String profilePhotoUrl) { this.profilePhotoUrl = profilePhotoUrl; }
+
+    public String getProfilePhotoPublicId() { return profilePhotoPublicId; }
+    public void setProfilePhotoPublicId(String profilePhotoPublicId) { this.profilePhotoPublicId = profilePhotoPublicId; }
+
+    public String getProfilePhotoOriginalName() { return profilePhotoOriginalName; }
+    public void setProfilePhotoOriginalName(String profilePhotoOriginalName) { this.profilePhotoOriginalName = profilePhotoOriginalName; }
+
+    public String getProfilePhotoMimeType() { return profilePhotoMimeType; }
+    public void setProfilePhotoMimeType(String profilePhotoMimeType) { this.profilePhotoMimeType = profilePhotoMimeType; }
+
+    public Long getProfilePhotoSizeBytes() { return profilePhotoSizeBytes; }
+    public void setProfilePhotoSizeBytes(Long profilePhotoSizeBytes) { this.profilePhotoSizeBytes = profilePhotoSizeBytes; }
 
     public List<String> getIndustryFields() { return industryFields; }
     public void setIndustryFields(List<String> industryFields) { this.industryFields = industryFields; }

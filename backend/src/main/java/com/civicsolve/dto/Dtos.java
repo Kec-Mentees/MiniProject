@@ -61,8 +61,36 @@ public final class Dtos {
             List<String> industryFields,
             String collegeName,
             String collegeVerificationStatus,
+            String profilePhotoUrl,
+            String profilePhotoPublicId,
+            String profilePhotoOriginalName,
+            String profilePhotoMimeType,
+            Long profilePhotoSizeBytes,
             boolean removed,
             Instant createdAt
+    ) {}
+
+    public record ProfileUpdateRequest(
+            @NotBlank(message = "Name is required")
+            @Size(min = 3, max = 50, message = "Name must be between 3 and 50 characters")
+            String name,
+            @NotBlank(message = "Phone number is required")
+            @Pattern(regexp = "^[6-9]\\d{9}$", message = "Phone must be 10 digits starting with 6, 7, 8, or 9")
+            String phone,
+            @Size(max = 50, message = "Department cannot exceed 50 characters")
+            String department,
+            @Size(max = 120, message = "Company name cannot exceed 120 characters")
+            String companyName,
+            List<String> industryFields,
+            @Size(max = 2048, message = "Profile photo URL is too long")
+            String profilePhotoUrl,
+            @Size(max = 255, message = "Profile photo ID is too long")
+            String profilePhotoPublicId,
+            @Size(max = 255, message = "Profile photo filename is too long")
+            String profilePhotoOriginalName,
+            @Size(max = 100, message = "Profile photo type is too long")
+            String profilePhotoMimeType,
+            Long profilePhotoSizeBytes
     ) {}
 
     public record AuthResponse(

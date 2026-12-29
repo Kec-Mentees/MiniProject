@@ -65,7 +65,9 @@ export default function Navbar() {
     return [];
   };
 
-  const links = getNavLinks();
+  const links = user
+    ? [...getNavLinks(), { to: '/profile', label: 'My Profile' }]
+    : getNavLinks();
 
   const roleBadgeClass = {
     citizen: 'bg-blue-100 text-blue-800 border-blue-200',

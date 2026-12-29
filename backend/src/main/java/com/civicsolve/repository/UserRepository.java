@@ -10,6 +10,7 @@ public interface UserRepository extends JpaRepository<UserEntity, String> {
     Optional<UserEntity> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByPhone(String phone);
+    boolean existsByPhoneAndIdNot(String phone, String id);
     List<UserEntity> findByRoleAndRemovedFalse(String role);
     List<UserEntity> findByRemovedFalseAndRoleNot(String role);
     long countByRoleAndRemovedFalse(String role);

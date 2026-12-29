@@ -106,6 +106,7 @@ export const api = {
     apiRequest('/auth/signup/verify', { method: 'POST', body: { email, code }, auth: false }),
   listColleges: () => apiRequest('/auth/colleges', { auth: false }),
   me: () => apiRequest('/auth/me'),
+  updateMyProfile: (payload) => apiRequest('/auth/me', { method: 'PUT', body: payload }),
 
   // Uploads
   getUploadConfig: () => apiRequest('/uploads/config', { auth: false }),

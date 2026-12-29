@@ -31,6 +31,11 @@ public class DtoMapper {
                 u.getIndustryFields() == null ? List.of() : List.copyOf(u.getIndustryFields()),
                 u.getCollegeName(),
                 u.getCollegeVerificationStatus(),
+                u.getProfilePhotoUrl(),
+                u.getProfilePhotoPublicId(),
+                u.getProfilePhotoOriginalName(),
+                u.getProfilePhotoMimeType(),
+                u.getProfilePhotoSizeBytes(),
                 u.isRemoved(),
                 u.getCreatedAt()
         );

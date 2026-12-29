@@ -33,7 +33,8 @@ CivicSolve is a collaborative civic problem-solving platform. Citizens report ar
 │           └── db/migration/
 │               ├── V1__initial_schema.sql
 │               ├── V2__student_college_verification.sql
-│               └── V3__signup_email_otp.sql
+│               ├── V3__signup_email_otp.sql
+│               └── V4__user_profile_details.sql
 ├── src/                         # React + Vite frontend
 │   ├── utils/api.js             # Environment-configured REST API client
 │   ├── utils/cloudinary.js      # Cloudinary upload helper (unsigned or backend proxy)

@@ -133,7 +133,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/problems", "/api/v1/problems/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/problems").hasRole("CITIZEN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/problems/*/interest").hasRole("STUDENT")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/uploads/photo").hasRole("CITIZEN")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/uploads/photo").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/uploads/project-file").hasRole("STUDENT")
                         .requestMatchers("/api/v1/student/**").hasRole("STUDENT")
                         .requestMatchers(HttpMethod.POST, "/api/v1/projects").hasRole("STUDENT")

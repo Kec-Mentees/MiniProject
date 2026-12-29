@@ -12,6 +12,7 @@ const ProblemDetail = lazy(() => import('../pages/ProblemDetail'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 const Login = lazy(() => import('../pages/auth/Login'));
 const Signup = lazy(() => import('../pages/auth/Signup'));
+const Profile = lazy(() => import('../pages/Profile'));
 const SubmitProblem = lazy(() => import('../pages/citizen/SubmitProblem'));
 const MyProblems = lazy(() => import('../pages/citizen/MyProblems'));
 const AdminDashboard = lazy(() => import('../pages/admin/AdminDashboard'));
@@ -94,6 +95,14 @@ const router = createBrowserRouter([
       { path: 'guidelines', element: <Guidelines /> },
       { path: 'login', element: <Login /> },
       { path: 'signup', element: <Signup /> },
+      {
+        path: 'profile',
+        element: (
+          <ProtectedRoute>
+            <Profile />
+          </ProtectedRoute>
+        ),
+      },
 
       // Citizen Routes
       {

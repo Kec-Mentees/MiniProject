@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${PORT:${SERVER_PORT:8080}}
 
 spring:
   application:
@@ -36,6 +36,12 @@ app:
     admin-email: ${APP_SEED_ADMIN_EMAIL:admin@civicsolve.com}
     admin-password: ${APP_SEED_ADMIN_PASSWORD:}
     demo-password: ${APP_SEED_DEMO_PASSWORD:}
+  bootstrap-admin:
+    enabled: ${APP_BOOTSTRAP_ADMIN_ENABLED:false}
+    name: ${APP_BOOTSTRAP_ADMIN_NAME:}
+    email: ${APP_BOOTSTRAP_ADMIN_EMAIL:}
+    phone: ${APP_BOOTSTRAP_ADMIN_PHONE:}
+    password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
   cloudinary:
     cloud-name: ${CLOUDINARY_CLOUD_NAME:}
     api-key: ${CLOUDINARY_API_KEY:}

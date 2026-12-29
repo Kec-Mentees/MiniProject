@@ -116,6 +116,10 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const updateUser = useCallback((profile) => {
+    setUser(profile);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -127,6 +131,7 @@ export function AuthProvider({ children }) {
         verifySignupOtp,
         logout,
         refreshUser: hydrateSession,
+        updateUser,
         getRoleHomePath,
       }}
     >
