@@ -63,6 +63,13 @@ export default function Home() {
                 View Problems
               </Link>
               <Link
+                to="/demo"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold text-[#2563EB] bg-white/70 border border-blue-200 hover:bg-blue-50 transition-colors"
+              >
+                Explore Demo
+                <FiArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
                 to="/guidelines"
                 className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl text-sm font-semibold text-[#16A34A] hover:bg-green-50 transition-colors"
               >

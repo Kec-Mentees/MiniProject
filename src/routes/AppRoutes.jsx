@@ -6,6 +6,7 @@ import Chatbot from '../components/Chatbot';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 const Home = lazy(() => import('../pages/Home'));
+const Demo = lazy(() => import('../pages/Demo'));
 const Guidelines = lazy(() => import('../pages/Guidelines'));
 const PublicProblems = lazy(() => import('../pages/PublicProblems'));
 const ProblemDetail = lazy(() => import('../pages/ProblemDetail'));
@@ -91,6 +92,7 @@ const router = createBrowserRouter([
     element: <AppShell />,
     children: [
       { index: true, element: <Home /> },
+      { path: 'demo', element: <Demo /> },
       { path: 'problems', element: <PublicProblems /> },
       { path: 'problems/:id', element: <ProblemDetail /> },
       { path: 'guidelines', element: <Guidelines /> },
